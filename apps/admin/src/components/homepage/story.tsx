@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { AdminActions } from "@/components/website_v2/adminActions";
 
+import { HomepageStoryLink } from "./story-link";
+
 type EditorialStory = {
   id: string;
   title: string;
@@ -53,17 +55,29 @@ export function StoryMeta({
 export function EditorialStoryRow({
   story,
   canModerate,
+  trackHomepageClick,
 }: {
   story: EditorialStory;
   canModerate?: boolean;
+  trackHomepageClick?: boolean;
 }) {
   return (
     <article>
       <div>
         <h3>
-          <Link href={story.url} prefetch={false}>
-            {story.title}
-          </Link>
+          {trackHomepageClick ? (
+            <HomepageStoryLink
+              href={story.url}
+              prefetch={false}
+              placement="latest"
+            >
+              {story.title}
+            </HomepageStoryLink>
+          ) : (
+            <Link href={story.url} prefetch={false}>
+              {story.title}
+            </Link>
+          )}
         </h3>
         <StoryMeta story={story} canModerate={canModerate} />
       </div>

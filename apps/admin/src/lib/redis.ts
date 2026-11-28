@@ -76,3 +76,48 @@ export const getKeyForViews = (type: string, id: string | number) => {
 export const getKeyForEmailSubscription = (id: string) => {
   return `mail:post:${id}`;
 };
+
+type HomepageEvent = "view" | "lead" | "latest" | "recommendation";
+
+function homepageEngagementKey(date: string) {
+  return `letterpad:homepage-engagement:v1:${date}`;
+}
+
+export async function incrementHomepageEngagement(event: HomepageEvent) {
+  if (!client) return;
+  const key = homepageEngagementKey(new Date().toISOString().slice(0, 10));
+  await client
+    .multi()
+    .hincrby(key, event, 1)
+    .expire(key, 45 * 86400)
+    .exec();
+}
+
+export async function getHomepageEngagement() {
+  if (!client) throw new Error("Redis is not configured");
+  const now = Date.now();
+  const dates = Array.from({ length: 14 }, (_, index) =>
+    new Date(now - (14 - index) * 86400_000).toISOString().slice(0, 10)
+  );
+  const pipeline = client.pipeline();
+  for (const date of dates) pipeline.hgetall(homepageEngagementKey(date));
+  const counts =
+    await pipeline.exec<Array<Partial<Record<HomepageEvent, number>> | null>>();
+
+  return dates.map((date, index) => {
+    const {
+      view = 0,
+      lead = 0,
+      latest = 0,
+      recommendation = 0,
+    } = counts[index] ?? {};
+    return {
+      date,
+      views: view,
+      storyClicks: lead + latest + recommendation,
+      lead,
+      latest,
+      recommendation,
+    };
+  });
+}

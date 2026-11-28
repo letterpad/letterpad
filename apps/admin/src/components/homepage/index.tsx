@@ -8,6 +8,7 @@ import { options } from "@/pages/api/auth/[...nextauth]";
 import { getHomepageStories, HomepageStory } from "./data";
 import { EditorialFrame, EditorialIntro } from "./frame";
 import { EditorialStoryRow, StoryMeta } from "./story";
+import { HomepageStoryLink, HomepageView } from "./story-link";
 import { EditorialTopicNav } from "./topics";
 
 function LeadStory({
@@ -25,7 +26,12 @@ function LeadStory({
         {isPick ? "Editor’s pick" : "Latest story"}
       </h2>
       <article>
-        <Link href={story.url} prefetch={false} className="editorial-lead-link">
+        <HomepageStoryLink
+          href={story.url}
+          prefetch={false}
+          className="editorial-lead-link"
+          placement="lead"
+        >
           {story.cover && (
             <img
               src={story.cover}
@@ -36,7 +42,7 @@ function LeadStory({
             />
           )}
           <h3>{story.title}</h3>
-        </Link>
+        </HomepageStoryLink>
         {story.description && (
           <p className="editorial-excerpt">{story.description}</p>
         )}
@@ -79,9 +85,13 @@ function ReaderDiscovery({
           {recommendations.stories.map((story) => (
             <li key={story.id}>
               <h3>
-                <Link href={story.url} prefetch={false}>
+                <HomepageStoryLink
+                  href={story.url}
+                  prefetch={false}
+                  placement="recommendation"
+                >
                   {story.title}
-                </Link>
+                </HomepageStoryLink>
               </h3>
               <StoryMeta story={story} />
             </li>
@@ -109,6 +119,7 @@ export async function Homepage({ cursor }: { cursor?: string }) {
 
   return (
     <EditorialFrame section="discover">
+      <HomepageView key={cursor ?? "first"} />
       <EditorialIntro
         title="Discover independent writing"
         description="Read stories from writers across Letterpad."
@@ -132,6 +143,7 @@ export async function Homepage({ cursor }: { cursor?: string }) {
               <EditorialStoryRow
                 key={story.id}
                 story={story}
+                trackHomepageClick
                 canModerate={canModerate}
               />
             ))}
