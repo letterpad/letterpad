@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import { FC, lazy, Suspense } from 'react';
+import { FC, lazy, ReactNode, Suspense } from 'react';
 import { SlBadge } from 'react-icons/sl';
 
 import kebabCase from '@/lib/utils/kebabCase';
@@ -23,7 +23,11 @@ import { PostProps } from '../../../types/pageTypes';
 
 const Comments = lazy(() => import('@/components/comments'));
 
-export const Post: FC<PostProps> = ({ post, settings }) => {
+export const Post: FC<PostProps & { articleAd?: ReactNode }> = ({
+  post,
+  settings,
+  articleAd,
+}) => {
   const { title, tags, author, type, sub_title, featured } = post;
 
   if (author?.__typename !== 'Author') return null;
@@ -83,6 +87,7 @@ export const Post: FC<PostProps> = ({ post, settings }) => {
             >
               <div dangerouslySetInnerHTML={{ __html: post.html ?? '' }}></div>
             </div>
+            {!isPage && articleAd}
             <div className="pb-4 flex gap-1 flex-wrap leading-8">
               {tags?.__typename === 'TagsNode' &&
                 tags.rows.map(({ name }) => (

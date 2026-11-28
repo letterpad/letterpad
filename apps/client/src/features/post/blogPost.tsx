@@ -1,7 +1,9 @@
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { getAuthorAndSettingsData, getPostData } from '@/data';
 
+import { ArticleAd } from './article-ad';
 import { Post } from './post';
 import { StructuredData } from '../../components/structured-data';
 
@@ -46,10 +48,33 @@ export async function BlogPost(props) {
     },
   };
 
+  const clientId = process.env.ADSENSE_CLIENT_ID ?? '';
+  const slot = process.env.LETTERPAD_ARTICLE_AD_SLOT ?? '';
+  const enabledArticles = process.env.LETTERPAD_ARTICLE_AD_URLS?.split(',').map(
+    (url) => url.trim().replace(/\/$/, '')
+  );
+  const requestHost = headers().get('host');
+  const articleUrl = `https://${requestHost}/post/${encodeURIComponent(props.params.slug)}`;
+  const showAd =
+    post.type === 'post' &&
+    Number.parseInt(post.reading_time ?? '', 10) >= 3 &&
+    /^ca-pub-\d+$/.test(clientId) &&
+    /^\d+$/.test(slot) &&
+    enabledArticles?.includes(articleUrl);
+
   return (
     <>
       <StructuredData data={jsonLd} />
-      <Post post={post} settings={settings} me={me} />
+      <Post
+        post={post}
+        settings={settings}
+        me={me}
+        articleAd={
+          showAd ? (
+            <ArticleAd key={post.id} clientId={clientId} slot={slot} />
+          ) : null
+        }
+      />
     </>
   );
 }
