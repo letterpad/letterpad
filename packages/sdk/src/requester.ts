@@ -25,7 +25,6 @@ export function createRequester(options: LetterpadSdkOptions) {
     } catch (e) {
       // print more info
       console.log("Server URL", options.letterpadServer.url);
-      console.log("Server Token", options.letterpadServer.token);
       console.log("Server Host", options.letterpadServer.host);
 
       console.log(`Exception - Requester failed`, e);

@@ -2,7 +2,7 @@
 import classNames from 'classnames';
 import { Metadata } from 'next';
 import { cookies } from 'next/headers';
-import { notFound } from 'next/navigation';
+
 import Script from 'next/script';
 import { isInMaintenanceModeEnabled } from 'ui/dist/server.mjs';
 
@@ -35,7 +35,12 @@ export async function generateMetadata(): Promise<Metadata> {
       };
     }
     const data = await getAuthorAndSettingsData();
-    if (!data) return {};
+    if (!data) {
+      return {
+        title: 'Site not found | Letterpad',
+        robots: { index: false, follow: false },
+      };
+    }
     const { settings, me } = data;
     const description =
       settings.site_description ?? settings.site_tagline ?? '';
@@ -155,7 +160,33 @@ const Layout = async ({ children }) => {
   }
   const data = await getAuthorAndSettingsData();
   if (!data) {
-    notFound();
+    // The root document must survive a missing tenant. Throwing notFound()
+    // here bypasses its boundary and can leave the browser with an empty body.
+    // The page / route-group layout triggers the actual framework 404.
+    return (
+      <html lang="en" className={fonts.paragraph.variable}>
+        <body className="flex min-h-screen flex-col bg-white text-gray-900 antialiased">
+          <header className="border-b border-gray-100 px-6 py-5 sm:px-10">
+            <a
+              href="https://letterpad.app"
+              className="text-lg font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              Letterpad<span className="text-pink-600">.</span>
+            </a>
+          </header>
+          <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+          <footer className="shrink-0 border-t border-gray-100 px-6 py-6 text-center text-sm text-gray-500">
+            A home for your words.{' '}
+            <a
+              href="https://letterpad.app"
+              className="underline underline-offset-4 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              Explore Letterpad
+            </a>
+          </footer>
+        </body>
+      </html>
+    );
   }
   const theme = cookies().get('theme-preference')?.value ?? 'light';
   const { settings, me } = data;
@@ -207,8 +238,8 @@ const Layout = async ({ children }) => {
           )}
 
           <SessionProvider>
-            <main>{children}</main>
-            <div className="border-b-[1px] dark:border-gray-700">
+            <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+            <div className="shrink-0 border-b-[1px] dark:border-gray-700">
               <Footer author={me} settings={settings} />
             </div>
             <div id="modal-creatives" />

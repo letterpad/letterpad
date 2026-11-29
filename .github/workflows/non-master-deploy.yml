@@ -27,6 +27,8 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Install
         run: bun install --ignore-scripts
+      - name: Client not-found regressions
+        run: node --test apps/client/test/not-found.test.cjs
       - name: Lint
         run: bun run lint
 
