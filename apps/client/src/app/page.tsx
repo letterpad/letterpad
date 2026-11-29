@@ -1,10 +1,10 @@
 // export const runtime = 'edge';
 
+import { notFound } from 'next/navigation';
 import { Image } from 'ui/dist/isomorphic.mjs';
 
 import { getData } from '@/data';
 
-import Custom404 from './not-found';
 import { InfiniteList } from '../components/infinite-list';
 import { Navbar } from '../components/navbar';
 import { StructuredData } from '../components/structured-data';
@@ -14,8 +14,11 @@ import { getTheme } from '../../themes';
 
 export default async function Home() {
   const data = await getData();
+  if (data === null) {
+    notFound();
+  }
   if (!data) {
-    return <Custom404 />;
+    throw new Error('Could not load this blog. Please try again later.');
   }
   const { settings, me, posts } = data;
   const { HomePosts, PreHeader } = getTheme(settings?.theme);

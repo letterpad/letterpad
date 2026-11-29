@@ -1,33 +1,67 @@
-import { headers } from 'next/headers';
+import { getAuthorAndSettingsData } from '@/data';
 
-export default function Custom404() {
-  const header = headers();
-  const domain = `${header.get('x-forwarded-proto')}://${header.get('host')}`;
+export default async function Custom404() {
+  // Tenant details are optional here: a transient lookup error must not break
+  // the recovery page or claim that an existing site is missing.
+  const data = await getAuthorAndSettingsData().catch(() => undefined);
+  const siteTitle = data?.settings.site_title || 'this blog';
+  const buttonClass =
+    'inline-flex min-h-[44px] items-center justify-center rounded-full px-6 py-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink-600';
+
   return (
-    <section className="w-full py-20">
-      <div className="mx-auto max-w-screen-xl px-4 py-8 lg:px-6 lg:py-16">
-        <div className="mx-auto max-w-screen-sm text-center">
-          <h1 className="mb-4 text-6xl font-extrabold tracking-tight  lg:text-7xl">
-            404
-          </h1>
-          <p className="mb-4 text-3xl font-bold tracking-tight text-gray-900 dark:text-white md:text-4xl">
-            The page is missing.
-          </p>
-          <p className="mb-4 text-md font-light text-gray-500 dark:text-gray-400">
-            {`Sorry, we can't find this Letterpad site or page. You can return to
-            this site's homepage or head back to Letterpad.`}
-          </p>
-          <a
-            href={domain!}
-            className="my-4 inline-flex rounded-lg bg-blue-500 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-50 dark:focus:ring-blue-50"
-          >
-            Back to this site
-          </a>
+    <section
+      aria-labelledby="not-found-title"
+      className="flex w-full flex-1 items-center justify-center px-6 py-16 sm:py-24"
+    >
+      <div className="mx-auto w-full max-w-lg text-center">
+        <div aria-hidden="true" className="mb-8 flex justify-center">
+          <div className="flex h-20 w-20 -rotate-6 items-center justify-center rounded-2xl bg-pink-50 text-pink-600 ring-1 ring-pink-100 dark:bg-pink-950/40 dark:text-pink-300 dark:ring-pink-900">
+            <svg
+              width="36"
+              height="36"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+              <path d="M14 2v6h6M8 13h8M8 17h5" />
+            </svg>
+          </div>
+        </div>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-pink-600 dark:text-pink-300">
+          Error 404
+        </p>
+        <h1
+          id="not-found-title"
+          className="mb-4 text-3xl font-semibold tracking-tight text-gray-900 dark:text-gray-100 sm:text-4xl"
+        >
+          {data === null ? 'Site not found' : 'Page not found'}
+        </h1>
+        <p className="mx-auto max-w-sm text-base leading-7 text-gray-500 dark:text-gray-400">
+          {data === null
+            ? "We couldn't find a blog at this address. Check the spelling, or discover something new on Letterpad."
+            : 'This page may have moved, or the link might be out of date. Check the address, or discover more stories on Letterpad.'}
+        </p>
+        <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          {data && (
+            <a
+              href="/"
+              className={`${buttonClass} max-w-full bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white`}
+            >
+              <span className="break-words">Back to {siteTitle}</span>
+            </a>
+          )}
           <a
             href="https://letterpad.app"
-            className="my-4 ml-3 inline-flex rounded-lg border border-blue-500 px-5 py-2.5 text-center text-sm font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-slate-800"
+            className={`${buttonClass} ${data ? 'border border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800' : 'bg-gray-900 text-white hover:bg-gray-700'}`}
           >
-            Go to Letterpad
+            Explore Letterpad{' '}
+            <span aria-hidden="true" className="ml-2">
+              &rarr;
+            </span>
           </a>
         </div>
       </div>
