@@ -9,6 +9,15 @@ function Footer() {
           <ul className="flex flex-wrap items-center text-xs font-medium text-gray-500 sm:mb-0 dark:text-gray-400">
             <li>
               <Link
+                href="/about"
+                className="hover:underline me-4 md:me-6"
+                prefetch={false}
+              >
+                About
+              </Link>
+            </li>
+            <li>
+              <Link
                 href="/terms"
                 className="hover:underline me-4 md:me-6"
                 prefetch={false}

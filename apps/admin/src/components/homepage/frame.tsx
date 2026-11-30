@@ -1,6 +1,6 @@
 import localFont from "next/font/local";
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ComponentProps, ReactNode } from "react";
 
 import "./homepage.css";
 
@@ -28,7 +28,7 @@ export function EditorialFrame({
   section,
   children,
 }: {
-  section: "discover" | "topics" | "topic";
+  section: ComponentProps<typeof HomepageHeader>["section"];
   children: ReactNode;
 }) {
   return (
@@ -37,6 +37,7 @@ export function EditorialFrame({
       <main className="editorial-frame">{children}</main>
       <footer className="editorial-footer">
         <div className="editorial-frame">
+          <Link href="/about">About</Link>
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <a href="https://github.com/letterpad/letterpad">Contribute</a>

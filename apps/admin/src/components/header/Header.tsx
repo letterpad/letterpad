@@ -40,6 +40,12 @@ const menu = () => [
     className: "hidden md:block",
     visible: true,
   },
+  {
+    link: "/about",
+    title: "About",
+    className: "hidden md:block",
+    visible: true,
+  },
 ];
 
 function Header({ displayBg = true }: { displayBg?: boolean }) {

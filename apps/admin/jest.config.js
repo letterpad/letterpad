@@ -5,7 +5,7 @@ const moduleNameMapper = pathsToModuleNameMapper(compilerOptions.paths, {
   prefix: "<rootDir>/",
 });
 
-module.exports = {
+const shared = {
   preset: "ts-jest",
   testEnvironment: "node",
   moduleNameMapper,
@@ -15,6 +15,28 @@ module.exports = {
   transform: {
     "\\.(gql|graphqls)$": "@graphql-tools/jest-transform",
   },
-  setupFilesAfterEnv: [`<rootDir>/tests/testSetup.ts`],
-  testMatch: ["**/**/*.test.ts"],
+};
+
+module.exports = {
+  projects: [
+    {
+      ...shared,
+      displayName: "integration",
+      setupFilesAfterEnv: ["<rootDir>/tests/testSetup.ts"],
+      testMatch: ["**/*.test.ts"],
+      testPathIgnorePatterns: ["/node_modules/", "/components/homepage/"],
+    },
+    {
+      ...shared,
+      displayName: "discovery",
+      testMatch: ["<rootDir>/src/components/homepage/**/*.test.{ts,tsx}"],
+      transform: {
+        ...shared.transform,
+        "^.+\\.[jt]sx?$": [
+          "ts-jest",
+          { isolatedModules: true, tsconfig: { jsx: "react-jsx" } },
+        ],
+      },
+    },
+  ],
 };

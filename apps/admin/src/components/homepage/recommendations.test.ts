@@ -32,40 +32,74 @@ describe("buildHomepageRecommendations", () => {
     ).toBe(false);
   });
 
-  it("fills the section with recent stories when too few posts meet the popular bar", () => {
-    const latest = [story("lead"), story("latest-1"), story("latest-2")];
+  it("keeps qualified popular stories when fewer than three are available", () => {
     const recommendations = buildHomepageRecommendations(
-      [story("popular-1")],
-      [story("fresh-1"), story("fresh-2"), story("fresh-3")],
-      latest,
-      "lead"
+      [{ story: story("popular-1"), views: 5 }],
+      new Set(["lead", "latest-1"])
     );
 
-    expect(recommendations.kind).toBe("fresh");
+    expect(recommendations.kind).toBe("popular");
+    expect(recommendations.stories.map(({ id }) => id)).toEqual(["popular-1"]);
+  });
+
+  it("uses the topic link instead of reusing the latest feed or older stories", () => {
+    expect(
+      buildHomepageRecommendations(
+        [
+          { story: story("older-1"), views: 4 },
+          { story: story("lead"), views: 8 },
+          { story: story("latest-1"), views: 8 },
+        ],
+        new Set(["lead", "latest-1"])
+      )
+    ).toEqual({ kind: "empty", stories: [] });
+  });
+
+  it("deduplicates popular stories and excludes the lead and latest stories", () => {
+    const pick = story("pick");
+    const latest = story("latest");
+    const popular = story("popular");
+    const recommendations = buildHomepageRecommendations(
+      [pick, latest, popular, popular, story("another")].map((story) => ({
+        story,
+        views: 8,
+      })),
+      new Set([pick.id, latest.id])
+    );
+
+    expect(recommendations.kind).toBe("popular");
     expect(recommendations.stories.map(({ id }) => id)).toEqual([
-      "fresh-1",
-      "fresh-2",
-      "fresh-3",
+      "popular",
+      "another",
     ]);
   });
 
-  it("falls back to the latest feed when there are not enough older stories", () => {
-    const recommendations = buildHomepageRecommendations(
-      [],
-      [],
-      [story("lead"), story("latest-1"), story("latest-2")],
-      "lead"
+  it("ranks eligible stories by engagement and date, with one story per author", () => {
+    const strongest = story("strongest");
+    const sameAuthor = story("same-author", { authorId: strongest.authorId });
+    const newer = story("newer", { publishedAt: new Date("2026-11-28") });
+    const older = story("older");
+    const fourth = story("fourth");
+    const result = buildHomepageRecommendations(
+      [
+        { story: older, views: 8 },
+        { story: sameAuthor, views: 11 },
+        { story: strongest, views: 12 },
+        { story: fourth, views: 7 },
+        { story: newer, views: 8 },
+      ],
+      new Set()
     );
 
-    expect(recommendations.kind).toBe("fresh");
-    expect(recommendations.stories.map(({ id }) => id)).toEqual([
-      "latest-1",
-      "latest-2",
+    expect(result.stories.map(({ id }) => id)).toEqual([
+      "strongest",
+      "newer",
+      "older",
     ]);
   });
 
   it("returns an explicit topic link state when there are no published stories", () => {
-    expect(buildHomepageRecommendations([], [], [])).toEqual({
+    expect(buildHomepageRecommendations([], new Set())).toEqual({
       kind: "empty",
       stories: [],
     });

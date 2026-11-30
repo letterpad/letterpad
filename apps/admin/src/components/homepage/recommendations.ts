@@ -8,11 +8,12 @@ export type RecommendationCandidate = {
 };
 
 export type HomepageRecommendations<T extends RecommendationCandidate> = {
-  kind: "popular" | "fresh" | "empty";
+  kind: "popular" | "empty";
   stories: T[];
 };
 
 const recommendationSize = 3;
+const minimumEngagedVisits = 5;
 
 export function hasRecommendationQuality(story: RecommendationCandidate) {
   const title = story.title.trim();
@@ -32,41 +33,40 @@ export function hasRecommendationQuality(story: RecommendationCandidate) {
   );
 }
 
-function uniqueById<T extends RecommendationCandidate>(stories: T[]) {
-  const seen = new Set<string>();
-  return stories.filter((story) => {
-    if (seen.has(story.id)) return false;
-    seen.add(story.id);
-    return true;
-  });
-}
-
 export function buildHomepageRecommendations<T extends RecommendationCandidate>(
-  popular: T[],
-  fresh: T[],
-  latest: T[],
-  leadId?: string
+  popular: Array<{ story: T; views: number }>,
+  visibleIds: ReadonlySet<string>
 ): HomepageRecommendations<T> {
-  const visibleLatest = latest.filter((story) => story.id !== leadId);
-  const uniquePopular = uniqueById(popular);
-  if (uniquePopular.length >= recommendationSize) {
-    return {
-      kind: "popular",
-      stories: uniquePopular.slice(0, recommendationSize),
-    };
+  const byPost = new Map<string, { story: T; views: number }>();
+  for (const { story, views } of popular) {
+    if (
+      views < minimumEngagedVisits ||
+      visibleIds.has(story.id) ||
+      !hasRecommendationQuality(story)
+    ) {
+      continue;
+    }
+
+    const previous = byPost.get(story.id);
+    if (!previous || views > previous.views) {
+      byPost.set(story.id, { story, views });
+    }
   }
 
-  const visibleIds = new Set([leadId, ...latest.map(({ id }) => id)]);
-  const freshStories = uniqueById([
-    ...fresh.filter(
-      (story) => !visibleIds.has(story.id) && hasRecommendationQuality(story)
-    ),
-    ...visibleLatest.filter(hasRecommendationQuality),
-    ...visibleLatest,
-  ]);
+  const authors = new Set<string>();
+  const stories = [...byPost.values()]
+    .sort(
+      (a, b) =>
+        b.views - a.views ||
+        b.story.publishedAt.getTime() - a.story.publishedAt.getTime()
+    )
+    .filter(({ story }) => {
+      if (authors.has(story.authorId)) return false;
+      authors.add(story.authorId);
+      return true;
+    })
+    .slice(0, recommendationSize)
+    .map(({ story }) => story);
 
-  return {
-    kind: freshStories.length ? "fresh" : "empty",
-    stories: freshStories.slice(0, recommendationSize),
-  };
+  return { kind: stories.length ? "popular" : "empty", stories };
 }
