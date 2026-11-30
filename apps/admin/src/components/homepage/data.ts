@@ -7,10 +7,8 @@ import { getHomepageReviews } from "@/lib/redis";
 import { getRootUrl } from "@/shared/getRootUrl";
 import { isPostgresDb } from "@/utils/utils";
 
-import {
-  buildHomepageRecommendations,
-  hasRecommendationQuality,
-} from "./recommendations";
+import { formatReadingTime } from "./reading-time";
+import { buildHomepageRecommendations } from "./recommendations";
 
 const storySelect = {
   id: true,
@@ -70,24 +68,19 @@ function storyFromRow(row: StoryRow) {
   if (!baseUrl) return null;
   const url = pageUrl(`/post/${encodeURIComponent(row.slug)}`, baseUrl);
   if (!url) return null;
-  const cover = row.cover_image
-    ? pageUrl(row.cover_image, getRootUrl())
-    : undefined;
+  const cover = row.cover_image?.trim();
 
-  const readingTime = row.reading_time.replace(/\bmins?\b/i, "min").trim();
   return {
     id: row.id,
     title: row.title,
     url,
-    cover,
+    cover: cover ? pageUrl(cover, getRootUrl()) : undefined,
     description: (row.sub_title || row.excerpt).trim(),
     author: name || username,
     authorId,
     favourite,
     authorHref: `/@${encodeURIComponent(username)}`,
-    readingTime:
-      readingTime &&
-      (/\bread\b/i.test(readingTime) ? readingTime : readingTime + " read"),
+    readingTime: formatReadingTime(row.reading_time),
     publishedAt: row.publishedAt,
   };
 }
@@ -127,39 +120,6 @@ async function getNewsroomPick() {
 }
 
 const latestPageSize = 10;
-const minimumEngagedVisits = 5;
-
-function pickPopularStories(
-  rows: Array<{ post: StoryRow; views: number }>,
-  excludedIds: Set<string>
-) {
-  const byPost = new Map<string, { story: HomepageStory; views: number }>();
-  for (const { post, views } of rows) {
-    if (views < minimumEngagedVisits || excludedIds.has(post.id)) continue;
-    const story = storyFromRow(post);
-    if (!story || !hasRecommendationQuality(story)) continue;
-
-    const previous = byPost.get(story.id);
-    if (!previous || views > previous.views)
-      byPost.set(story.id, { story, views });
-  }
-
-  // Limit repeat exposure from a single author when several posts are popular.
-  const authors = new Set<string>();
-  return [...byPost.values()]
-    .sort(
-      (a, b) =>
-        b.views - a.views ||
-        b.story.publishedAt.getTime() - a.story.publishedAt.getTime()
-    )
-    .filter(({ story }) => {
-      if (authors.has(story.authorId)) return false;
-      authors.add(story.authorId);
-      return true;
-    })
-    .slice(0, 3)
-    .map(({ story }) => story);
-}
 
 async function getHomepageStoryFilter(): Promise<Prisma.PostWhereInput> {
   const published = { ...publicStories, publishedAt: { lte: new Date() } };
@@ -211,19 +171,9 @@ export async function getHomepageStories(cursor?: string) {
         take: 40,
         select: { views: true, post: { select: storySelect } },
       });
-  const fallbackPromise = cursor
-    ? Promise.resolve([])
-    : prisma.post.findMany({
-        where,
-        select: storySelect,
-        orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
-        skip: latestPageSize + 1,
-        take: 9,
-      });
-  const [latestRows, popularRows, fallbackRows, pickId] = await Promise.all([
+  const [latestRows, popularRows, pickId] = await Promise.all([
     latestPromise,
     popularPromise,
-    fallbackPromise,
     pickPromise,
   ]);
   const latest = latestRows
@@ -243,22 +193,13 @@ export async function getHomepageStories(cursor?: string) {
     ...(lead ? [lead.id] : []),
     ...latest.map(({ id }) => id),
   ]);
-  const popular = pickPopularStories(popularRows, visibleIds);
-
-  // If the engagement and substance bar leaves too few candidates, use recent
-  // posts instead. If there are fewer than three posts overall, reuse the
-  // latest feed as the final backstop so this area never collapses or vanishes.
-  const fallbackStories = fallbackRows
-    .map(storyFromRow)
-    .filter(
-      (story): story is HomepageStory =>
-        !!story && !visibleIds.has(story.id) && hasRecommendationQuality(story)
-    );
-  const recommendations = buildHomepageRecommendations(
+  const popular = popularRows.flatMap(({ post, views }) => {
+    const story = storyFromRow(post);
+    return story ? [{ story, views }] : [];
+  });
+  const recommendations = buildHomepageRecommendations<HomepageStory>(
     popular,
-    fallbackStories,
-    latest,
-    lead?.id
+    visibleIds
   );
 
   return {

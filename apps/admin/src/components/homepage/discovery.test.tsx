@@ -1,0 +1,483 @@
+import { act, create, ReactTestInstance } from "react-test-renderer";
+
+import { prisma } from "@/lib/prisma";
+
+import Header from "@/components/header/Header";
+import Footer from "@/components/website_v2/Footer";
+
+import { Homepage } from "./index";
+import { EditorialTopicStory, TopicStoryRow } from "./story";
+
+jest.mock("next/font/local", () => () => ({ variable: "test-font" }));
+jest.mock("next/dist/client/use-intersection", () => ({
+  useIntersection: () => [() => {}, false, () => {}],
+}));
+jest.mock("next-auth", () => ({ getServerSession: async () => null }));
+jest.mock("next-auth/react", () => ({ useSession: () => ({ data: null }) }));
+jest.mock(
+  "ui/dist/index.mjs",
+  () => ({
+    useTheme: () => ({ theme: "light" }),
+    AuthModal: () => null,
+    Button: "button",
+    Drawer: ({ children }) => children,
+    ThemeSwitcher: () => null,
+  }),
+  { virtual: true }
+);
+jest.mock("@/pages/api/auth/[...nextauth]", () => ({ options: () => ({}) }));
+jest.mock("@/components/website_v2/adminActions", () => ({
+  AdminActions: () => null,
+}));
+jest.mock("@/components/profile-dd", () => ({ ProfileDropdown: () => null }));
+jest.mock("@/components/website_v2/data", () => ({
+  doOmniSearch: jest.requireActual("./data").searchHomepageStories,
+}));
+jest.mock("ui/dist/isomorphic.mjs", () => ({ Image: () => null }), {
+  virtual: true,
+});
+jest.mock("/public/logo/logo-full.png", () => ({ src: "test-logo" }), {
+  virtual: true,
+});
+jest.mock("@/track", () => ({ track: jest.fn() }));
+jest.mock("@/app/ads", () => ({ Ads: () => null }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    post: { findMany: jest.fn(), findFirst: jest.fn() },
+    trending: { findMany: jest.fn() },
+  },
+}));
+jest.mock("@/lib/redis", () => ({ getHomepageReviews: async () => null }));
+jest.mock("@/shared/getRootUrl", () => ({
+  getRootUrl: () => "https://letterpad.example/",
+}));
+jest.mock("@/utils/utils", () => ({ isPostgresDb: () => false }));
+jest.mock(
+  "letterpad-graphql",
+  () => ({
+    PostStatusOptions: { Published: "Published" },
+    PostTypes: { Post: "Post" },
+    SortBy: { Desc: "Desc" },
+    RegisterStep: {
+      ProfileInfo: "ProfileInfo",
+      SiteInfo: "SiteInfo",
+      Registered: "Registered",
+    },
+  }),
+  { virtual: true }
+);
+jest.mock("./homepage.css", () => ({}));
+
+const stories = jest.mocked(prisma.post.findMany);
+const findPick = jest.mocked(prisma.post.findFirst);
+const trending = jest.mocked(prisma.trending.findMany);
+const originalNewsroomUrl = process.env.NEWSROOM_HOMEPAGE_URL;
+const coverUrl = "https://images.example/story-cover.jpg";
+const avatarUrl = "https://images.example/author-avatar.jpg";
+
+function row(id: string, reading_time = "4", cover_image = "") {
+  return {
+    id,
+    title: `A thoughtful story about ${id}`,
+    slug: id,
+    reading_time,
+    cover_image,
+    sub_title: "",
+    excerpt:
+      "A useful summary with enough detail to help a reader decide whether to open this story.",
+    publishedAt: new Date("2026-11-20T12:00:00Z"),
+    author: {
+      id: `author-${id}`,
+      name: "Test Writer",
+      username: id,
+      avatar: avatarUrl,
+      favourite: false,
+      setting: { site_url: `https://${id}.example/` },
+    },
+  };
+}
+
+function topicPost(
+  id: string,
+  cover: string,
+  readingTime = "3 mins"
+): TopicStoryRow {
+  const { title, author } = row(id);
+  return {
+    __typename: "Post",
+    id,
+    title,
+    slug: `/post/${id}`,
+    createdAt: "2026-11-20T12:00:00Z",
+    featured: false,
+    cover_image: { src: cover, width: 800, height: 400 },
+    author: {
+      ...author,
+      __typename: "Author",
+      site_url: author.setting.site_url,
+    },
+    stats: { reading_time: readingTime },
+  };
+}
+
+function storyLinks(root: ReactTestInstance) {
+  return root
+    .findAllByType("a")
+    .filter(({ props }) => /\.example\/post\//.test(props.href));
+}
+
+beforeEach(() => {
+  delete process.env.NEWSROOM_HOMEPAGE_URL;
+  stories.mockReset().mockResolvedValue([]);
+  findPick.mockReset().mockResolvedValue(null);
+  trending.mockReset().mockResolvedValue([]);
+});
+
+afterEach(() => {
+  if (originalNewsroomUrl === undefined)
+    delete process.env.NEWSROOM_HOMEPAGE_URL;
+  else process.env.NEWSROOM_HOMEPAGE_URL = originalNewsroomUrl;
+  jest.restoreAllMocks();
+});
+
+it("renders the post cover and gives covered and coverless topic cards the same cover slot", () => {
+  const { root } = create(
+    <>
+      <EditorialTopicStory post={topicPost("covered", coverUrl)} />
+      <EditorialTopicStory post={topicPost("coverless", "")} />
+    </>
+  );
+  const [covered, coverless] = root.findAllByType("article");
+  const image = covered.findByType("img");
+  expect(image.props).toMatchObject({
+    src: coverUrl,
+    alt: "",
+    loading: "lazy",
+  });
+  expect(covered.findByProps({ "data-story-cover": "" }).props.className).toBe(
+    coverless.findByProps({ "data-story-cover": "" }).props.className
+  );
+});
+
+it("renders deterministic Letterpad artwork for a coverless story without using the avatar", () => {
+  const post = topicPost("coverless", "");
+  const first = create(<EditorialTopicStory post={post} />);
+  const second = create(<EditorialTopicStory post={post} />);
+  const artwork = { "data-story-cover-art": "" };
+  const firstArt = first.root.findByProps(artwork);
+  const secondArt = second.root.findByProps(artwork);
+  expect(firstArt.props["data-palette"]).toEqual(
+    secondArt.props["data-palette"]
+  );
+  expect(firstArt.findAllByType("span").at(-1)?.children).toEqual([
+    "Letterpad",
+  ]);
+  expect(firstArt.props["aria-hidden"]).toBe("true");
+  expect(first.root.findAllByType("img")).toHaveLength(0);
+  expect(JSON.stringify(first.toJSON())).not.toContain(avatarUrl);
+});
+
+it("keeps the same cover slot and switches to artwork when an image breaks", () => {
+  const { root, update } = create(
+    <EditorialTopicStory post={topicPost("broken", coverUrl)} />
+  );
+  const image = root.findByType("img");
+  act(() => image.props.onError?.());
+  expect(root.findAllByType("img")).toHaveLength(0);
+  expect(root.findByProps({ "data-story-cover": "" })).toBeDefined();
+  expect(root.findByProps({ "data-story-cover-art": "" })).toBeDefined();
+
+  const nextUrl = "https://images.example/replacement.jpg";
+  act(() =>
+    update(<EditorialTopicStory post={topicPost("broken", nextUrl)} />)
+  );
+  expect(root.findByType("img").props.src).toBe(nextUrl);
+});
+
+it("renders actual or branded artwork for homepage lead, latest, and popular cards", async () => {
+  stories.mockResolvedValueOnce([
+    row("lead", "4", coverUrl),
+    row("latest"),
+  ] as never);
+  trending.mockResolvedValueOnce([
+    { post: row("popular"), views: 12 },
+  ] as never);
+
+  const { root } = create(await Homepage({}));
+  const lead = root.findByProps({ className: "editorial-lead" });
+  expect(lead.findByType("img").props).toMatchObject({
+    src: coverUrl,
+    fetchPriority: "high",
+  });
+  expect(
+    root
+      .findByProps({ className: "editorial-latest" })
+      .findByProps({ "data-story-cover-art": "" })
+  ).toBeDefined();
+  expect(
+    root
+      .findByProps({ className: "editorial-discovery" })
+      .findByProps({ "data-story-cover-art": "" })
+  ).toBeDefined();
+});
+
+it("keeps a genuine newsroom pick and shows each story once across homepage sections", async () => {
+  const pick = row("pick");
+  const latest = row("latest");
+  const popular = row("popular");
+  process.env.NEWSROOM_HOMEPAGE_URL = "https://newsroom.example/pick";
+  jest.spyOn(global, "fetch").mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      version: 1,
+      editorPickId: pick.id,
+      updatedAt: new Date().toISOString(),
+    }),
+  } as Response);
+  stories.mockResolvedValueOnce([pick, latest] as never);
+  trending.mockResolvedValueOnce(
+    [pick, latest, popular, popular].map((post) => ({
+      post,
+      views: 12,
+    })) as never
+  );
+
+  const { root } = create(await Homepage({}));
+  expect(root.findByProps({ id: "editorial-lead-label" }).children).toEqual([
+    "Editor’s pick",
+  ]);
+  expect(
+    root.findByProps({ id: "editorial-discovery-label" }).children
+  ).toEqual(["Popular with readers"]);
+  expect(storyLinks(root).map(({ props }) => props.href)).toEqual([
+    "https://pick.example/post/pick",
+    "https://latest.example/post/latest",
+    "https://popular.example/post/popular",
+  ]);
+});
+
+it("offers topics instead of repeating fresh stories when there are no eligible popular stories", async () => {
+  stories.mockResolvedValueOnce([row("first"), row("second")] as never);
+
+  const { root } = create(await Homepage({}));
+  expect(root.findByProps({ id: "editorial-lead-label" }).children).toEqual([
+    "Latest story",
+  ]);
+  const discovery = root.findByProps({ className: "editorial-discovery" });
+  expect(discovery.findByType("h2").children).toEqual(["Explore a topic"]);
+  expect(discovery.findByType("a").props.href).toBe("/topics");
+  expect(storyLinks(root)).toHaveLength(2);
+  expect(stories).toHaveBeenCalledTimes(1);
+});
+
+it("renders canonical reading time for numeric and legacy minute values and omits invalid values", async () => {
+  stories.mockResolvedValueOnce([
+    row("current", "5"),
+    row("legacy", "1 mins"),
+    row("label", " 8 MINS READ "),
+    row("blank", ""),
+    row("zero", "0"),
+    row("invalid", "unknown"),
+  ] as never);
+  const { root } = create(await Homepage({}));
+  const times = root.findAllByType("article").map((article) =>
+    article
+      .findByProps({ className: "editorial-meta" })
+      .findAllByType("span")
+      .map(({ children }) => children.join(""))
+      .filter((text) => text !== "·")
+  );
+  expect(times).toEqual([
+    ["5 min read"],
+    ["1 min read"],
+    ["8 min read"],
+    [],
+    [],
+    [],
+  ]);
+});
+
+it("preserves cursor pagination without a lead or recommendations on older pages", async () => {
+  stories.mockResolvedValueOnce(
+    Array.from({ length: 11 }, (_, index) => row(`older-${index}`)) as never
+  );
+
+  const { root } = create(await Homepage({ cursor: "previous" }));
+  expect(stories).toHaveBeenCalledWith(
+    expect.objectContaining({ cursor: { id: "previous" }, skip: 1, take: 11 })
+  );
+  expect(root.findAllByType("aside")).toHaveLength(0);
+  expect(storyLinks(root)).toHaveLength(10);
+  expect(root.findAllByType("a").map(({ props }) => props.href)).toEqual(
+    expect.arrayContaining([
+      "/?before=older-9#latest-stories",
+      "/#latest-stories",
+    ])
+  );
+});
+
+it("links to the About page from the primary navigation and footer", async () => {
+  const { root } = create(await Homepage({}));
+  const nav = root.findByProps({ "aria-label": "Primary navigation" });
+  const footer = root.findByType("footer");
+  for (const landmark of [nav, footer]) {
+    const about = landmark
+      .findAllByType("a")
+      .find(({ props }) => props.href === "/about");
+    expect(about?.children).toEqual(["About"]);
+    expect(about?.props["aria-current"]).toBeUndefined();
+  }
+});
+
+it("renders an About page with a main landmark, active navigation, and reader and writer links", async () => {
+  // Resolve the route at runtime so a missing page fails this test alone.
+  const { default: AboutPage, metadata } = await import(
+    "@/app/(public)/about/" + "page"
+  );
+  const { root } = create(await AboutPage());
+  const main = root.findByType("main");
+  expect(main.findByType("h1").children).toEqual(["About Letterpad"]);
+  expect(metadata.title).toBe("About | Letterpad");
+  const copy = main
+    .findAllByType("p")
+    .map(({ children }) => children.join(""))
+    .join(" ");
+  expect(copy).toMatch(/independent writers/i);
+  expect(copy).toMatch(/community/i);
+  expect(main.findAllByType("a").map(({ props }) => props.href)).toEqual(
+    expect.arrayContaining(["/", "/register"])
+  );
+  const nav = root.findByProps({ "aria-label": "Primary navigation" });
+  const current = nav
+    .findAllByType("a")
+    .filter(({ props }) => props["aria-current"] === "page");
+  expect(current.map(({ props }) => props.href)).toEqual(["/about"]);
+});
+
+it("links to About from the public site menu and footer", () => {
+  const { root } = create(
+    <>
+      <Header />
+      <Footer />
+    </>
+  );
+  expect(
+    root
+      .findByType("nav")
+      .findAllByType("a")
+      .some(({ props }) => props.href === "/about")
+  ).toBe(true);
+  expect(
+    root
+      .findByType("footer")
+      .findAllByType("a")
+      .some(({ props }) => props.href === "/about")
+  ).toBe(true);
+});
+
+it("recovers when the browser reports an image failure before hydration", () => {
+  const post = topicPost("early-failure", coverUrl);
+  let rendered: ReturnType<typeof create>;
+  act(() => {
+    rendered = create(<EditorialTopicStory post={post} />, {
+      createNodeMock: ({ type }) =>
+        type === "img" ? { complete: true, naturalWidth: 0 } : null,
+    });
+  });
+  expect(rendered!.root.findAllByType("img")).toHaveLength(0);
+  expect(
+    rendered!.root.findByProps({ "data-story-cover-art": "" })
+  ).toBeDefined();
+});
+
+it("keeps the topic navigation and searches the published feed", async () => {
+  const showModal = jest.fn();
+  const focus = jest.fn();
+  const { root } = create(await Homepage({}), {
+    createNodeMock: ({ type }) => {
+      if (type === "dialog") return { showModal };
+      if (type === "input") return { value: "  thoughtful  ", focus };
+      return null;
+    },
+  });
+
+  const topics = root.findByProps({ "aria-label": "Story topics" });
+  expect(topics.findAllByType("a").map(({ props }) => props.href)).toContain(
+    "/tag/_topic_technology"
+  );
+
+  const searchButton = root.findByProps({ "aria-label": "Search" });
+  act(() => searchButton.props.onClick());
+  expect(showModal).toHaveBeenCalledTimes(1);
+  expect(focus).toHaveBeenCalledTimes(1);
+
+  stories.mockResolvedValueOnce([row("search-result", "7")] as never);
+  await act(async () =>
+    root.findByType("form").props.onSubmit({ preventDefault() {} })
+  );
+  expect(stories).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        status: "Published",
+        OR: [
+          { title: { contains: "thoughtful" } },
+          { excerpt: { contains: "thoughtful" } },
+        ],
+      }),
+      take: 12,
+    })
+  );
+  const dialog = root.findByType("dialog");
+  expect(storyLinks(dialog).map(({ props }) => props.href)).toEqual([
+    "https://search-result.example/post/search-result",
+  ]);
+  expect(
+    dialog.findAllByType("span").map(({ children }) => children.join(""))
+  ).toContain(" · 7 min read");
+});
+
+it("retains homepage view and story placement analytics", async () => {
+  const sendBeacon = jest.fn(() => true);
+  const originalNavigator = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "navigator"
+  );
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { sendBeacon },
+  });
+  const environment = jest.replaceProperty(
+    process.env,
+    "NODE_ENV",
+    "production"
+  );
+
+  try {
+    stories.mockResolvedValueOnce([row("lead"), row("latest")] as never);
+    trending.mockResolvedValueOnce([
+      { post: row("popular"), views: 12 },
+    ] as never);
+    const homepage = await Homepage({});
+    let rendered: ReturnType<typeof create>;
+    await act(async () => {
+      rendered = create(homepage);
+    });
+    for (const link of storyLinks(rendered!.root)) {
+      link.props.onClick({ defaultPrevented: false });
+    }
+
+    expect(sendBeacon.mock.calls).toEqual([
+      ["/api/homepage-engagement?event=view"],
+      ["/api/homepage-engagement?event=lead"],
+      ["/api/homepage-engagement?event=latest"],
+      ["/api/homepage-engagement?event=recommendation"],
+    ]);
+  } finally {
+    environment.restore();
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, "navigator", originalNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, "navigator");
+    }
+  }
+});

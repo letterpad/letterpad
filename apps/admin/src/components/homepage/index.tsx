@@ -7,7 +7,9 @@ import { options } from "@/pages/api/auth/[...nextauth]";
 
 import { getHomepageStories, HomepageStory } from "./data";
 import { EditorialFrame, EditorialIntro } from "./frame";
+import type { HomepageRecommendations } from "./recommendations";
 import { EditorialStoryRow, StoryMeta } from "./story";
+import { StoryCover } from "./story-cover";
 import { HomepageStoryLink, HomepageView } from "./story-link";
 import { EditorialTopicNav } from "./topics";
 
@@ -32,15 +34,7 @@ function LeadStory({
           className="editorial-lead-link"
           placement="lead"
         >
-          {story.cover && (
-            <img
-              src={story.cover}
-              alt=""
-              fetchPriority="high"
-              decoding="async"
-              className="editorial-lead-cover"
-            />
-          )}
+          <StoryCover storyId={story.id} src={story.cover} placement="lead" />
           <h3>{story.title}</h3>
         </HomepageStoryLink>
         {story.description && (
@@ -55,45 +49,44 @@ function LeadStory({
 function ReaderDiscovery({
   recommendations,
 }: {
-  recommendations: {
-    kind: "popular" | "fresh" | "empty";
-    stories: HomepageStory[];
-  };
+  recommendations: HomepageRecommendations<HomepageStory>;
 }) {
-  const title =
-    recommendations.kind === "popular"
-      ? "Popular with readers"
-      : recommendations.kind === "fresh"
-        ? "Fresh stories to explore"
-        : "Explore a topic";
+  const popular = recommendations.kind === "popular";
 
   return (
     <section
       className="editorial-discovery"
       aria-labelledby="editorial-discovery-label"
     >
-      <h2 id="editorial-discovery-label">{title}</h2>
+      <h2 id="editorial-discovery-label">
+        {popular ? "Popular with readers" : "Explore a topic"}
+      </h2>
       <p className="editorial-discovery-note">
-        {recommendations.kind === "popular"
+        {popular
           ? "Substantive posts with the most engaged visits over the last two weeks."
-          : recommendations.kind === "fresh"
-            ? "Recent posts while more reader signals build."
-            : "New stories are on their way. Browse a topic in the meantime."}
+          : "Find more independent writing by topic."}
       </p>
       {recommendations.stories.length ? (
         <ul>
           {recommendations.stories.map((story) => (
             <li key={story.id}>
-              <h3>
-                <HomepageStoryLink
-                  href={story.url}
-                  prefetch={false}
-                  placement="recommendation"
-                >
-                  {story.title}
-                </HomepageStoryLink>
-              </h3>
-              <StoryMeta story={story} />
+              <div>
+                <h3>
+                  <HomepageStoryLink
+                    href={story.url}
+                    prefetch={false}
+                    placement="recommendation"
+                  >
+                    {story.title}
+                  </HomepageStoryLink>
+                </h3>
+                <StoryMeta story={story} />
+              </div>
+              <StoryCover
+                storyId={story.id}
+                src={story.cover}
+                placement="popular"
+              />
             </li>
           ))}
         </ul>

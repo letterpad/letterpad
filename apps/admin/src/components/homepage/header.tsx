@@ -12,7 +12,7 @@ import { Search } from "@/components/website_v2/search";
 export function HomepageHeader({
   section,
 }: {
-  section: "discover" | "topics" | "topic";
+  section: "discover" | "topics" | "topic" | "about";
 }) {
   const { data } = useSession();
   const { theme, toggleTheme } = useTheme();
@@ -44,6 +44,12 @@ export function HomepageHeader({
             Topics
           </Link>
           <Link href="/features">For writers</Link>
+          <Link
+            href="/about"
+            aria-current={section === "about" ? "page" : undefined}
+          >
+            About
+          </Link>
           {!data?.user?.id && (
             <Link className="editorial-mobile-login" href="/login">
               Log in

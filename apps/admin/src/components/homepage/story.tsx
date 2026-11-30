@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { AdminActions } from "@/components/website_v2/adminActions";
 
+import { formatReadingTime } from "./reading-time";
+import { StoryCover } from "./story-cover";
 import { HomepageStoryLink } from "./story-link";
 
 type EditorialStory = {
@@ -81,9 +83,7 @@ export function EditorialStoryRow({
         </h3>
         <StoryMeta story={story} canModerate={canModerate} />
       </div>
-      {story.cover && (
-        <img alt="" src={story.cover} loading="lazy" decoding="async" />
-      )}
+      <StoryCover storyId={story.id} src={story.cover} />
     </article>
   );
 }
@@ -110,7 +110,6 @@ export function EditorialTopicStory({
     return null;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  const minutes = parseInt(post.stats?.reading_time ?? "", 10);
   return (
     <EditorialStoryRow
       canModerate={canModerate}
@@ -118,12 +117,12 @@ export function EditorialTopicStory({
         id: post.id,
         title: post.title,
         url: url.href,
-        cover: post.cover_image.src ?? undefined,
+        cover: post.cover_image.src?.trim() || undefined,
         author: author.name || author.username,
         authorId: author.id,
         authorHref: `/@${encodeURIComponent(author.username)}`,
         favourite: author.favourite,
-        readingTime: minutes > 0 ? `${minutes} min read` : "",
+        readingTime: formatReadingTime(post.stats?.reading_time),
       }}
     />
   );
