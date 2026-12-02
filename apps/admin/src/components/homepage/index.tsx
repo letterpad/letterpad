@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 
-import { Ads } from "@/app/ads";
+import { Ads, AutoAds } from "@/app/ads";
 import { ROLES } from "@/graphql/types";
 import { options } from "@/pages/api/auth/[...nextauth]";
 
@@ -112,6 +112,7 @@ export async function Homepage({ cursor }: { cursor?: string }) {
 
   return (
     <EditorialFrame section="discover">
+      {clientId && <AutoAds clientId={clientId} />}
       <HomepageView key={cursor ?? "first"} />
       <EditorialIntro
         title="Discover independent writing"

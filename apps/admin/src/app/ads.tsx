@@ -17,7 +17,7 @@ export function Ads({ clientId, slot }: { clientId: string; slot: string }) {
         data-full-width-responsive="true"
       />
       <Script
-        id="letterpad-homepage-ads"
+        id="letterpad-adsense-script"
         strategy="lazyOnload"
         src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`}
         crossOrigin="anonymous"
@@ -29,5 +29,17 @@ export function Ads({ clientId, slot }: { clientId: string; slot: string }) {
         }}
       />
     </>
+  );
+}
+
+/** Load the AdSense publisher tag for Auto ads without requiring a fixed slot. */
+export function AutoAds({ clientId }: { clientId: string }) {
+  return (
+    <Script
+      id="letterpad-adsense-script"
+      strategy="afterInteractive"
+      src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`}
+      crossOrigin="anonymous"
+    />
   );
 }
