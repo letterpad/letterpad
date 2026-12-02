@@ -8,7 +8,7 @@ import { getAuthCookieName } from "./utils/authCookie";
 
 export const config = {
   matcher:
-    "/((?!_next/static|_next/image|logo|manifest.webmanifest|favicon.ico|graphql|api/auth|api/graphql|api/sso/|api/identity/).*)",
+    "/((?!_next/static|_next/image|logo|manifest.webmanifest|favicon.ico|graphql|api/auth|api/graphql|api/sso/|api/identity/|api/webhooks/ses).*)",
 };
 
 const isPlatform = process.env.LETTERPAD_PLATFORM;
