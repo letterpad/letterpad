@@ -439,3 +439,9 @@ model McpToken {
 
   @@index([author_id])
 }
+
+model EmailSuppression {
+  email String @id
+  reason String
+  createdAt DateTime @default(now())
+}
