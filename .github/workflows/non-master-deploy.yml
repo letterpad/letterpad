@@ -29,8 +29,38 @@ jobs:
         run: bun install --ignore-scripts
       - name: Client not-found regressions
         run: node --test apps/client/test/not-found.test.cjs
+      - name: SES feedback and suppression regressions
+        run: node --test apps/admin/test/ses-feedback.test.cjs
       - name: Lint
         run: bun run lint
+
+  ses_mysql_migration:
+    name: SES MySQL migration
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: letterpad-test-only
+          MYSQL_DATABASE: letterpad
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -pletterpad-test-only"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      MYSQL_PWD: letterpad-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply suppression migration and verify a 254-character address
+        shell: bash
+        run: |
+          mysql --protocol=TCP -h 127.0.0.1 -u root letterpad < apps/admin/prisma/mysql/migrations/20261202000000_email_suppression/migration.sql
+          python3 -c "email='u'*64+'@'+'a'*63+'.'+'b'*63+'.'+'c'*61; assert len(email)==254; print(\"INSERT INTO EmailSuppression(email,reason) VALUES ('\"+email+\"','Bounce') ON DUPLICATE KEY UPDATE reason='Complaint';\"); print(\"INSERT INTO EmailSuppression(email,reason) VALUES ('\"+email+\"','Complaint') ON DUPLICATE KEY UPDATE reason='Complaint';\")" | mysql --protocol=TCP -h 127.0.0.1 -u root letterpad
+          result=$(printf '%s\n' "SELECT COUNT(*) FROM EmailSuppression WHERE CHAR_LENGTH(email)=254 AND reason='Complaint';" | mysql --protocol=TCP -h 127.0.0.1 -u root -N -B letterpad)
+          test "$result" = "1"
 
   job_two:
     name: Cypress Test
