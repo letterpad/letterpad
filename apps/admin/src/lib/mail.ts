@@ -1,6 +1,9 @@
-import { prisma } from "@/lib/prisma";
 import nodemailer from "nodemailer";
+import addressparser from "nodemailer/lib/addressparser";
 import SMTPTransport from "nodemailer/lib/smtp-transport";
+
+import { normalizeEmail } from "@/lib/email-address";
+import { prisma } from "@/lib/prisma";
 
 const transporter = nodemailer.createTransport({
   service: "aws",
@@ -20,23 +23,54 @@ interface Props {
   replyTo?: string;
   bcc?: string;
 }
+
 export const mail = async (
   mailOptions: Props,
   addBcc = true
-): Promise<SMTPTransport.SentMessageInfo> => {
-  if (process.env.SES_SNS_TOPIC_ARN) {
-    const addresses = [mailOptions.to, mailOptions.bcc, ...(process.env.LETTERPAD_PLATFORM === "true" && addBcc ? [process.env.SENDER_EMAIL] : [])].flatMap((value) => (value ?? "").match(/[A-Z0-9.!#$%&\x27*+/=?^_`{|}~-]+@[A-Z0-9.-]+/gi) ?? []).map((value) => value.toLowerCase());
-    const suppressed = await prisma.emailSuppression.findFirst({ where: { email: { in: addresses } } });
-    if (suppressed) throw new Error("Email recipient suppressed");
+): Promise<SMTPTransport.SentMessageInfo & { skipped?: true }> => {
+  const options = { ...mailOptions };
+  if (process.env.LETTERPAD_PLATFORM === "true" && addBcc) {
+    options.bcc = [options.bcc, process.env.SENDER_EMAIL]
+      .filter(Boolean)
+      .join(", ");
   }
-  return new Promise((resolve, reject) => {
-    if (process.env.LETTERPAD_PLATFORM === "true" && addBcc) {
-      mailOptions = {
-        ...mailOptions,
-        bcc: `"Letterpad <${process.env.SENDER_EMAIL}>`,
+  if (process.env.SES_SNS_TOPIC_ARN) {
+    const to = addressparser(options.to ?? "", { flatten: true });
+    const bcc = addressparser(options.bcc ?? "", { flatten: true });
+    const addresses = [...to, ...bcc].map(({ address }) =>
+      normalizeEmail(address)
+    );
+    const suppressed = await prisma.emailSuppression.findMany({
+      where: { email: { in: addresses } },
+      select: { email: true },
+    });
+    const blocked = new Set(suppressed.map(({ email }) => email));
+    const serialize = (recipients: typeof to) =>
+      recipients
+        .filter(({ address }) => !blocked.has(normalizeEmail(address)))
+        .map(({ address, name }) =>
+          name ? `"${name.replace(/["\\]/g, "\\$&")}" <${address}>` : address
+        )
+        .join(", ");
+    options.to = serialize(to);
+    options.bcc = serialize(bcc);
+    if (!options.to && !options.bcc) {
+      if (addresses.length === 0) throw new Error("No email recipients");
+      // A suppression is terminal, not a transport failure. Queue consumers can
+      // acknowledge the item without retrying an address SES must not receive.
+      return {
+        skipped: true,
+        accepted: [],
+        rejected: [],
+        pending: [],
+        envelope: { from: options.from, to: [] },
+        messageId: "",
+        response: "Skipped: all recipients are suppressed",
       };
     }
-    transporter.sendMail(mailOptions, async function (err, info) {
+  }
+  return new Promise((resolve, reject) => {
+    transporter.sendMail(options, function (err, info) {
       if (err) reject(err);
       else resolve(info);
     });

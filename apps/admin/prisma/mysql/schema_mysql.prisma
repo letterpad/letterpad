@@ -441,7 +441,7 @@ model McpToken {
 }
 
 model EmailSuppression {
-  email String @id
+  email String @id @db.VarChar(254)
   reason String
   createdAt DateTime @default(now())
 }
