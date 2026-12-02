@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import nodemailer from "nodemailer";
 import SMTPTransport from "nodemailer/lib/smtp-transport";
 
@@ -19,10 +20,15 @@ interface Props {
   replyTo?: string;
   bcc?: string;
 }
-export const mail = (
+export const mail = async (
   mailOptions: Props,
   addBcc = true
 ): Promise<SMTPTransport.SentMessageInfo> => {
+  if (process.env.SES_SNS_TOPIC_ARN) {
+    const addresses = [mailOptions.to, mailOptions.bcc, ...(process.env.LETTERPAD_PLATFORM === "true" && addBcc ? [process.env.SENDER_EMAIL] : [])].flatMap((value) => (value ?? "").match(/[A-Z0-9.!#$%&\x27*+/=?^_`{|}~-]+@[A-Z0-9.-]+/gi) ?? []).map((value) => value.toLowerCase());
+    const suppressed = await prisma.emailSuppression.findFirst({ where: { email: { in: addresses } } });
+    if (suppressed) throw new Error("Email recipient suppressed");
+  }
   return new Promise((resolve, reject) => {
     if (process.env.LETTERPAD_PLATFORM === "true" && addBcc) {
       mailOptions = {
