@@ -169,10 +169,11 @@ it("renders deterministic story artwork for a coverless story without using the 
   expect(firstArt.props["data-palette"]).toEqual(
     secondArt.props["data-palette"]
   );
-  expect(
-    firstArt.findByProps({ className: "editorial-cover-title" }).children
-  ).toEqual([post.title]);
-  expect(firstArt.findAllByType("svg")).toHaveLength(1);
+  expect(firstArt.props.style.backgroundImage).toBe(
+    "url(/homepage/artwork/writing.webp)"
+  );
+  expect(firstArt.children).toHaveLength(0);
+  expect(firstArt.findAllByType("svg")).toHaveLength(0);
   expect(JSON.stringify(first.toJSON())).not.toContain('"Letterpad"');
   expect(firstArt.props["aria-hidden"]).toBe("true");
   expect(first.root.findAllByType("img")).toHaveLength(0);

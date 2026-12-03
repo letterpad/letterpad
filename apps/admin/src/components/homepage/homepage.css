@@ -253,106 +253,10 @@ body:has(.editorial-home) {
 }
 
 .editorial-cover-art {
-  --cover-paper: #dbeafe;
-  --cover-ink: #1e3a8a;
-  --cover-accent: #a5b4fc;
-  display: flex;
-  align-items: center;
-  padding: 8%;
-  background: linear-gradient(
-    135deg,
-    var(--cover-paper) 25%,
-    var(--cover-accent)
-  );
-  color: var(--cover-ink);
-  font-family: var(--editorial-sans), system-ui, sans-serif;
-  font-size: 0.625rem;
-  font-size: clamp(0.625rem, 10cqw, 1.4rem);
-  font-weight: 650;
-  line-height: 1;
-}
-
-.editorial-cover-art[data-palette="1"] {
-  --cover-paper: #ccfbf1;
-  --cover-ink: #134e4a;
-  --cover-accent: #99cbdc;
-}
-
-.editorial-cover-art[data-palette="2"] {
-  --cover-paper: #ede9fe;
-  --cover-ink: #4c1d95;
-  --cover-accent: #c4b5fd;
-}
-
-.editorial-cover-art[data-palette="3"] {
-  --cover-paper: #fef3c7;
-  --cover-ink: #78350f;
-  --cover-accent: #fed7aa;
-}
-
-.editorial-cover-art::before {
-  position: absolute;
-  inset: -40% -10% auto auto;
-  width: 80%;
-  aspect-ratio: 1;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  opacity: 0.1;
-  content: "";
-}
-
-.editorial-cover-copy {
-  position: relative;
-  display: flex;
-  width: 58%;
-  flex-direction: column;
-  gap: 0.65em;
-}
-
-.editorial-cover-topic {
-  font-size: clamp(0.5rem, 6cqw, 0.75rem);
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.editorial-cover-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  font-size: clamp(0.6rem, 7cqw, 1rem);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.editorial-cover-illustration {
-  position: absolute;
-  right: -3%;
-  width: 50%;
-  height: 90%;
-  opacity: 0.65;
-}
-
-.editorial-cover--lead .editorial-cover-art {
-  padding: 5%;
-  font-size: clamp(1.25rem, 4cqw, 2.25rem);
-}
-
-.editorial-cover--lead .editorial-cover-title {
-  font-size: clamp(1rem, 4.2cqw, 2.25rem);
-}
-
-.editorial-cover--lead .editorial-cover-topic {
-  font-size: clamp(0.625rem, 1.8cqw, 0.875rem);
-}
-
-.editorial-cover--popular .editorial-cover-copy {
-  display: none;
-}
-
-.editorial-cover--popular .editorial-cover-illustration {
-  right: 10%;
-  width: 80%;
+  background-color: #e0e7ff;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 
 .editorial-lead h3 {
@@ -610,15 +514,6 @@ body:has(.editorial-home) {
 
   .editorial-cover--popular {
     width: clamp(4.5rem, 14vw, 12rem);
-  }
-
-  .editorial-cover--row .editorial-cover-copy {
-    display: none;
-  }
-
-  .editorial-cover--row .editorial-cover-illustration {
-    right: 10%;
-    width: 80%;
   }
 
   .editorial-lead + .editorial-latest {
