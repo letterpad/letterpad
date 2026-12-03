@@ -63,6 +63,7 @@ function load(relative, data, options = {}) {
       };
     if (name.endsWith('/fonts'))
       return { fonts: { heading: {}, code: {}, paragraph: {} } };
+    if (name.endsWith('/google-analytics')) return { GoogleAnalytics: stub };
     if (name.endsWith('/footer'))
       return {
         Footer: () =>

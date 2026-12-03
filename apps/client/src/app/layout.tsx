@@ -2,8 +2,6 @@
 import classNames from 'classnames';
 import { Metadata } from 'next';
 import { cookies } from 'next/headers';
-
-import Script from 'next/script';
 import { isInMaintenanceModeEnabled } from 'ui/dist/server.mjs';
 
 import 'ui/css/tailwind.css';
@@ -18,6 +16,7 @@ import { Css } from './_css';
 import { ClientThemeProvider } from './ClientThemeProvider';
 import { fonts } from '../components/fonts';
 import { Footer } from '../components/footer';
+import { GoogleAnalytics } from '../components/google-analytics';
 import { SessionProvider } from '../../context/SessionProvider';
 
 export const viewport = {
@@ -214,28 +213,7 @@ const Layout = async ({ children }) => {
         `,
             }}
           />
-          {process.env.NODE_ENV === 'production' && (
-            <Script id="google-analytics" strategy="afterInteractive">
-              {`
-          (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-          new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-          j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-          'https://ping.letterpad.app/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-          })(window,document,'script','dataLayer','GTM-557WRD5R')
-          `}
-            </Script>
-          )}
-
-          {process.env.NODE_ENV === 'production' && (
-            <noscript>
-              <iframe
-                src="https://ping.letterpad.app/ns.html?id=GTM-557WRD5R"
-                height="0"
-                width="0"
-                className="hidden"
-              ></iframe>
-            </noscript>
-          )}
+          <GoogleAnalytics />
 
           <SessionProvider>
             <main className="flex min-w-0 flex-1 flex-col">{children}</main>
