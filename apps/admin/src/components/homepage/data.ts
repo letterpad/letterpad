@@ -7,7 +7,7 @@ import { getHomepageCoverPhotos, getHomepageReviews } from "@/lib/redis";
 import { getRootUrl } from "@/shared/getRootUrl";
 import { isPostgresDb } from "@/utils/utils";
 
-import { storyImages } from "./cover-content";
+import { storyDescription, storyImages } from "./cover-content";
 import type { UnsplashCoverPhoto } from "./cover-photo";
 import { formatReadingTime } from "./reading-time";
 import { buildHomepageRecommendations } from "./recommendations";
@@ -87,7 +87,7 @@ function storyFromRow(
     cover: cover ? pageUrl(cover, getRootUrl()) : undefined,
     photo: coverPhotos[row.id] || undefined,
     images: storyImages(cover || "", row.html, baseUrl),
-    description: (row.sub_title || row.excerpt).trim(),
+    description: storyDescription(row.sub_title, row.excerpt, row.html),
     author: name || username,
     authorId,
     favourite,

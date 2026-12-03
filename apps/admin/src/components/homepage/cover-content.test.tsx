@@ -1,6 +1,6 @@
 import { act, create } from "react-test-renderer";
 
-import { storyImages } from "./cover-content";
+import { storyDescription, storyImages } from "./cover-content";
 import { StoryCover } from "./story-cover";
 
 const photo = {
@@ -15,6 +15,24 @@ const photo = {
   selectedAt: "2026-12-03T00:00:00Z",
   articleUrl: "https://writer.example/post/rice",
 };
+
+it("uses the subtitle, then excerpt, then a plain-text opening paragraph for descriptions", () => {
+  expect(storyDescription(" A subtitle ", "An excerpt", "<p>Body</p>")).toBe(
+    "A subtitle"
+  );
+  expect(
+    storyDescription("   ", "An <b>excerpt</b> &amp; context", "<p>Body</p>")
+  ).toBe("An excerpt & context");
+  expect(
+    storyDescription(
+      "",
+      "",
+      "<h2>Heading</h2><p>A useful opening paragraph with enough detail to describe the actual article.</p><script>hidden</script>"
+    )
+  ).toBe(
+    "A useful opening paragraph with enough detail to describe the actual article."
+  );
+});
 
 it("uses the author cover before article images and skips invalid URLs, small images, and duplicates", () => {
   expect(

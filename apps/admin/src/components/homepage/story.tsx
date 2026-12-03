@@ -16,6 +16,7 @@ type EditorialStory = {
   photo?: UnsplashCoverPhoto;
   images?: string[];
   description?: string;
+  publishedAt?: Date | string | null;
   author: string;
   authorId: string;
   authorHref: string;
@@ -28,6 +29,23 @@ export type TopicStoryRow = Extract<
   { __typename: "PostsNode" }
 >["rows"][number];
 
+const publishedDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function StoryDescription({
+  story,
+}: {
+  story: Pick<EditorialStory, "description">;
+}) {
+  return story.description?.trim() ? (
+    <p className="editorial-excerpt">{story.description}</p>
+  ) : null;
+}
+
 export function StoryMeta({
   story,
   canModerate,
@@ -35,6 +53,8 @@ export function StoryMeta({
   story: EditorialStory;
   canModerate?: boolean;
 }) {
+  const date = story.publishedAt ? new Date(story.publishedAt) : null;
+  const validDate = date && Number.isFinite(date.getTime()) ? date : null;
   return (
     <div className="editorial-meta">
       <Link href={story.authorHref} prefetch={false}>
@@ -44,6 +64,14 @@ export function StoryMeta({
         <>
           <span aria-hidden="true">·</span>
           <span>{story.readingTime}</span>
+        </>
+      )}
+      {validDate && (
+        <>
+          <span aria-hidden="true">·</span>
+          <time dateTime={validDate.toISOString()}>
+            {publishedDate.format(validDate)}
+          </time>
         </>
       )}
       {canModerate && (
@@ -85,6 +113,7 @@ export function EditorialStoryRow({
             </Link>
           )}
         </h3>
+        <StoryDescription story={story} />
         <StoryMeta story={story} canModerate={canModerate} />
       </div>
       <StoryCover
@@ -134,6 +163,9 @@ export function EditorialTopicStory({
         authorId: author.id,
         authorHref: `/@${encodeURIComponent(author.username)}`,
         favourite: author.favourite,
+        description:
+          post.sub_title?.trim() || post.excerpt?.trim() || undefined,
+        publishedAt: post.publishedAt,
         readingTime: formatReadingTime(post.stats?.reading_time),
       }}
     />

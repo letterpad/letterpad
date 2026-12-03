@@ -6,7 +6,7 @@ import Header from "@/components/header/Header";
 import Footer from "@/components/website_v2/Footer";
 
 import { Homepage } from "./index";
-import { EditorialTopicStory, TopicStoryRow } from "./story";
+import { EditorialTopicStory, StoryMeta, TopicStoryRow } from "./story";
 
 jest.mock("next/font/local", () => () => ({ variable: "test-font" }));
 jest.mock("next/dist/client/use-intersection", () => ({
@@ -291,6 +291,58 @@ it("renders canonical reading time for numeric and legacy minute values and omit
     [],
     [],
   ]);
+});
+
+it("shows descriptions and the published date on lead, latest, and recommended stories", async () => {
+  stories.mockResolvedValueOnce([
+    row("lead"),
+    {
+      ...row("latest"),
+      sub_title: "   ",
+      excerpt: "",
+      html: "<p>A clear opening paragraph that fills in for a missing saved description.</p>",
+    },
+  ] as never);
+  trending.mockResolvedValueOnce([
+    { post: row("popular"), views: 12 },
+  ] as never);
+  const { root } = create(await Homepage({}));
+  const times = root.findAllByType("time");
+  expect(times).toHaveLength(3);
+  expect(times.map((time) => time.props.dateTime)).toEqual(
+    Array(3).fill("2026-11-20T12:00:00.000Z")
+  );
+  expect(times.map((time) => time.children.join(""))).toEqual(
+    Array(3).fill("20 Nov 2026")
+  );
+  expect(root.findAllByProps({ className: "editorial-excerpt" })).toHaveLength(
+    3
+  );
+  expect(
+    root
+      .findByProps({ className: "editorial-latest" })
+      .findByProps({ className: "editorial-excerpt" }).children
+  ).toEqual([
+    "A clear opening paragraph that fills in for a missing saved description.",
+  ]);
+});
+
+it("omits invalid publication dates instead of displaying a creation date or Invalid Date", () => {
+  const { root } = create(
+    <StoryMeta
+      story={{
+        id: "unknown-date",
+        title: "A story",
+        url: "https://writer.example/post/story",
+        author: "Writer",
+        authorId: "writer",
+        authorHref: "/@writer",
+        readingTime: "3 min read",
+        publishedAt: "not-a-date",
+      }}
+    />
+  );
+  expect(root.findAllByType("time")).toHaveLength(0);
 });
 
 it("preserves cursor pagination without a lead or recommendations on older pages", async () => {

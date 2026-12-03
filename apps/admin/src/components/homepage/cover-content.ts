@@ -1,5 +1,26 @@
 import { load } from "cheerio";
 
+export function storyDescription(subtitle = "", excerpt = "", html = "") {
+  for (const value of [subtitle, excerpt]) {
+    if (value.trim()) {
+      const $ = load(value.slice(0, 4000));
+      $("script, style").remove();
+      const text = $.root().text().replace(/\s+/g, " ").trim();
+      if (text) return text.slice(0, 500);
+    }
+  }
+  const $ = load(html.slice(0, 250_000));
+  $("script, style, nav, figcaption, table, h1, h2, h3").remove();
+  const paragraphs = $("p")
+    .toArray()
+    .map((p) => $(p).text().replace(/\s+/g, " ").trim());
+  return (
+    paragraphs.find((text) => text.length >= 40) ||
+    paragraphs.find(Boolean) ||
+    ""
+  ).slice(0, 500);
+}
+
 function imageUrl(value: string, base: string) {
   try {
     const url = new URL(value.trim(), base);

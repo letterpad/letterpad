@@ -304,6 +304,17 @@ body:has(.editorial-home) {
   line-height: 1.45;
 }
 
+.editorial-latest .editorial-excerpt,
+.editorial-discovery .editorial-excerpt {
+  margin-top: 0.4rem;
+  font-size: clamp(0.925rem, 1.3vw, 1.0625rem);
+  line-height: 1.55;
+}
+
+.editorial-meta time {
+  white-space: nowrap;
+}
+
 .editorial-rail {
   min-width: 0;
   border-left: 1px solid var(--rule);

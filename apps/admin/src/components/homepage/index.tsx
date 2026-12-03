@@ -8,7 +8,7 @@ import { options } from "@/pages/api/auth/[...nextauth]";
 import { getHomepageStories, HomepageStory } from "./data";
 import { EditorialFrame, EditorialIntro } from "./frame";
 import type { HomepageRecommendations } from "./recommendations";
-import { EditorialStoryRow, StoryMeta } from "./story";
+import { EditorialStoryRow, StoryDescription, StoryMeta } from "./story";
 import { StoryCover } from "./story-cover";
 import { HomepageStoryLink, HomepageView } from "./story-link";
 import { EditorialTopicNav } from "./topics";
@@ -45,9 +45,7 @@ function LeadStory({
         >
           <h3>{story.title}</h3>
         </HomepageStoryLink>
-        {story.description && (
-          <p className="editorial-excerpt">{story.description}</p>
-        )}
+        <StoryDescription story={story} />
         <StoryMeta story={story} canModerate={canModerate} />
       </article>
     </section>
@@ -88,6 +86,7 @@ function ReaderDiscovery({
                     {story.title}
                   </HomepageStoryLink>
                 </h3>
+                <StoryDescription story={story} />
                 <StoryMeta story={story} />
               </div>
               <StoryCover
