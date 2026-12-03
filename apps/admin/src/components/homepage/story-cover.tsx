@@ -2,57 +2,83 @@
 
 import { useState } from "react";
 
-function CoverImage({ src, priority }: { src: string; priority: boolean }) {
-  const [failed, setFailed] = useState(false);
+import type { UnsplashCoverPhoto } from "./cover-photo";
 
-  if (failed) return null;
+type Placement = "lead" | "row" | "popular" | "grid";
+
+function CoverContent({
+  sources,
+  photo,
+  placement,
+}: {
+  sources: string[];
+  photo?: UnsplashCoverPhoto;
+  placement: Placement;
+}) {
+  const [index, setIndex] = useState(0);
+  const src = sources[index];
+  // New stories stay text-only until an appropriate photo has been selected.
+  if (!src) return null;
+  const showCredit = src === photo?.src;
 
   return (
-    <img
-      alt=""
-      src={src}
-      loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : undefined}
-      decoding="async"
-      ref={(image) => {
-        // An eager image can fail before React attaches its error handler.
-        if (image?.complete && image.naturalWidth === 0) setFailed(true);
-      }}
-      onError={() => setFailed(true)}
-    />
+    <figure
+      className={`editorial-cover-group editorial-cover-group--${placement}`}
+      data-story-cover-group=""
+    >
+      <div
+        className={`editorial-cover editorial-cover--${placement}`}
+        data-story-cover=""
+        data-photo-id={showCredit ? photo.photoId : undefined}
+      >
+        <img
+          key={src}
+          alt=""
+          src={src}
+          loading={
+            placement === "lead" || placement === "grid" ? "eager" : "lazy"
+          }
+          fetchPriority={placement === "lead" ? "high" : undefined}
+          decoding="async"
+          ref={(image) => {
+            // Eager images can fail before React attaches the error handler.
+            if (image?.complete && image.naturalWidth === 0)
+              setIndex(index + 1);
+          }}
+          onError={() => setIndex(index + 1)}
+        />
+      </div>
+    </figure>
   );
 }
 
 export function StoryCover({
   storyId,
   src,
+  images = [],
+  photo,
   placement = "row",
 }: {
   storyId: string;
+  storyUrl?: string;
+  title: string;
+  description?: string;
   src?: string;
-  placement?: "lead" | "row" | "popular";
+  images?: string[];
+  photo?: UnsplashCoverPhoto;
+  placement?: Placement;
 }) {
-  let hash = 0;
-  for (let index = 0; index < storyId.length; index++) {
-    hash = (Math.imul(hash, 31) + storyId.charCodeAt(index)) >>> 0;
-  }
-
+  const sources = [
+    ...new Set(
+      [src, ...images, photo?.src].filter((value): value is string => !!value)
+    ),
+  ];
   return (
-    <div
-      className={`editorial-cover editorial-cover--${placement}`}
-      data-story-cover=""
-    >
-      <span
-        className="editorial-cover-art"
-        data-story-cover-art=""
-        data-palette={hash % 4}
-        aria-hidden="true"
-      >
-        <span>Letterpad</span>
-      </span>
-      {src && (
-        <CoverImage key={src} src={src} priority={placement === "lead"} />
-      )}
-    </div>
+    <CoverContent
+      key={`${storyId}:${sources.join("|")}`}
+      sources={sources}
+      photo={photo}
+      placement={placement}
+    />
   );
 }

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { getAuthorAndSettingsData, getPostData } from '@/data';
 
 import { ArticleAd } from './article-ad';
+import { ArticleView } from './article-view';
 import { Post } from './post';
 import { StructuredData } from '../../components/structured-data';
 
@@ -65,6 +66,7 @@ export async function BlogPost(props) {
   return (
     <>
       <StructuredData data={jsonLd} />
+      {post.type === 'post' && <ArticleView postId={post.id} />}
       <Post
         post={post}
         settings={settings}

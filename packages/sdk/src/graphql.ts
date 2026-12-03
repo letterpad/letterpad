@@ -272,9 +272,18 @@ export type Forbidden = LetterpadError & {
 
 export type Image = {
   __typename?: "Image";
+  credit?: Maybe<ImageCredit>;
   height?: Maybe<Scalars["Int"]>;
   src?: Maybe<Scalars["String"]>;
   width?: Maybe<Scalars["Int"]>;
+};
+
+export type ImageCredit = {
+  __typename?: "ImageCredit";
+  photographer: Scalars["String"];
+  photographerUrl: Scalars["String"];
+  source: Scalars["String"];
+  sourceUrl: Scalars["String"];
 };
 
 export type InputAuthor = {
@@ -1504,6 +1513,13 @@ export type PostQuery = {
           src?: string | null;
           width?: number | null;
           height?: number | null;
+          credit?: {
+            __typename?: "ImageCredit";
+            photographer: string;
+            photographerUrl: string;
+            source: string;
+            sourceUrl: string;
+          } | null;
         };
       }
     | { __typename: "UnAuthorized"; message: string };
@@ -1565,6 +1581,13 @@ export type PageFragmentFragment = {
     src?: string | null;
     width?: number | null;
     height?: number | null;
+    credit?: {
+      __typename?: "ImageCredit";
+      photographer: string;
+      photographerUrl: string;
+      source: string;
+      sourceUrl: string;
+    } | null;
   };
 };
 
@@ -1634,6 +1657,13 @@ export type PostPageQuery = {
           src?: string | null;
           width?: number | null;
           height?: number | null;
+          credit?: {
+            __typename?: "ImageCredit";
+            photographer: string;
+            photographerUrl: string;
+            source: string;
+            sourceUrl: string;
+          } | null;
         };
       }
     | { __typename: "UnAuthorized"; message: string };
@@ -2203,6 +2233,12 @@ export const PageFragmentFragmentDoc = `
     src
     width
     height
+    credit {
+      photographer
+      photographerUrl
+      source
+      sourceUrl
+    }
   }
 }
     `;

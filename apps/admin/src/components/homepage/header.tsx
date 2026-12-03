@@ -21,8 +21,13 @@ export function HomepageHeader({
   return (
     <header className="editorial-header">
       <div className="editorial-frame editorial-header-inner">
-        <Link href="/" className="editorial-wordmark">
-          Letterpad
+        <Link href="/" className="editorial-wordmark" aria-label="Letterpad">
+          <img
+            src="/logo/logo-full.png"
+            alt="Letterpad"
+            width="144"
+            height="32"
+          />
         </Link>
         <nav className="editorial-nav" aria-label="Primary navigation">
           <Link

@@ -8,10 +8,10 @@ import {
 import { report } from "@/components/error";
 
 import { ResolverContext } from "@/graphql/context";
-import { getRootUrl } from "@/shared/getRootUrl";
 import { createPathWithPrefix } from "@/utils/slug";
 
 import { convertNotificationMetaIn } from "./utils/dbTypeCheck";
+import { getPostCover } from "./utils/getPostCover";
 import {
   createPost,
   getAuthorFromPost,
@@ -34,19 +34,8 @@ const Post: PostResolvers<ResolverContext> = {
   slug: async ({ type, slug }) => {
     return createPathWithPrefix(slug ?? "", type);
   },
-  cover_image: async ({
-    cover_image,
-    cover_image_width,
-    cover_image_height,
-  }: PostAttributes) => {
-    const image = cover_image ?? "";
-    const baseUrl = image.startsWith("/") ? getRootUrl().replace(/\/$/, "") : "";
-    return {
-      src: baseUrl + image,
-      width: cover_image_width ?? 0,
-      height: cover_image_height ?? 0,
-    };
-  },
+  cover_image: async (post: PostAttributes, _args, context) =>
+    getPostCover(post, !!context.client_author_id),
 
   title: async ({ title }) => {
     return title?.length ? title : "Untitled";

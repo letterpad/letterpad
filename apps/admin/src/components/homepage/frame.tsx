@@ -6,15 +6,6 @@ import "./homepage.css";
 
 import { HomepageHeader } from "./header";
 
-const literata = localFont({
-  src: "../../../../../packages/config/fonts/literata.woff2",
-  weight: "200 900",
-  display: "swap",
-  variable: "--editorial-serif",
-  fallback: ["Georgia", "serif"],
-  adjustFontFallback: false,
-});
-
 const geist = localFont({
   src: "../../../../../packages/config/fonts/geist.woff2",
   weight: "100 900",
@@ -32,7 +23,7 @@ export function EditorialFrame({
   children: ReactNode;
 }) {
   return (
-    <div className={`editorial-home ${literata.variable} ${geist.variable}`}>
+    <div className={`editorial-home ${geist.variable}`}>
       <HomepageHeader section={section} />
       <main className="editorial-frame">{children}</main>
       <footer className="editorial-footer">

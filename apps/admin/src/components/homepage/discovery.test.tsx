@@ -1,12 +1,13 @@
 import { act, create, ReactTestInstance } from "react-test-renderer";
 
 import { prisma } from "@/lib/prisma";
+import { getWeeklyArticleViews } from "@/lib/redis";
 
 import Header from "@/components/header/Header";
 import Footer from "@/components/website_v2/Footer";
 
 import { Homepage } from "./index";
-import { EditorialTopicStory, TopicStoryRow } from "./story";
+import { EditorialTopicStory, StoryMeta, TopicStoryRow } from "./story";
 
 jest.mock("next/font/local", () => () => ({ variable: "test-font" }));
 jest.mock("next/dist/client/use-intersection", () => ({
@@ -47,7 +48,11 @@ jest.mock("@/lib/prisma", () => ({
     trending: { findMany: jest.fn() },
   },
 }));
-jest.mock("@/lib/redis", () => ({ getHomepageReviews: async () => null }));
+jest.mock("@/lib/redis", () => ({
+  getHomepageReviews: async () => null,
+  getHomepageCoverPhotos: async () => null,
+  getWeeklyArticleViews: jest.fn(async () => ({})),
+}));
 jest.mock("@/shared/getRootUrl", () => ({
   getRootUrl: () => "https://letterpad.example/",
 }));
@@ -129,6 +134,7 @@ function storyLinks(root: ReactTestInstance) {
 beforeEach(() => {
   delete process.env.NEWSROOM_HOMEPAGE_URL;
   stories.mockReset().mockResolvedValue([]);
+  jest.mocked(getWeeklyArticleViews).mockReset().mockResolvedValue({});
   findPick.mockReset().mockResolvedValue(null);
   trending.mockReset().mockResolvedValue([]);
 });
@@ -140,7 +146,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("renders the post cover and gives covered and coverless topic cards the same cover slot", () => {
+it("renders an author's cover and leaves a coverless topic card text-only", () => {
   const { root } = create(
     <>
       <EditorialTopicStory post={topicPost("covered", coverUrl)} />
@@ -154,38 +160,31 @@ it("renders the post cover and gives covered and coverless topic cards the same 
     alt: "",
     loading: "lazy",
   });
-  expect(covered.findByProps({ "data-story-cover": "" }).props.className).toBe(
-    coverless.findByProps({ "data-story-cover": "" }).props.className
-  );
+  expect(covered.findByProps({ "data-story-cover": "" })).toBeDefined();
+  expect(coverless.findAllByProps({ "data-story-cover": "" })).toHaveLength(0);
 });
 
-it("renders deterministic Letterpad artwork for a coverless story without using the avatar", () => {
+it("does not manufacture placeholder artwork or use an author's avatar as a cover", () => {
   const post = topicPost("coverless", "");
   const first = create(<EditorialTopicStory post={post} />);
   const second = create(<EditorialTopicStory post={post} />);
   const artwork = { "data-story-cover-art": "" };
-  const firstArt = first.root.findByProps(artwork);
-  const secondArt = second.root.findByProps(artwork);
-  expect(firstArt.props["data-palette"]).toEqual(
-    secondArt.props["data-palette"]
-  );
-  expect(firstArt.findAllByType("span").at(-1)?.children).toEqual([
-    "Letterpad",
-  ]);
-  expect(firstArt.props["aria-hidden"]).toBe("true");
+  expect(first.root.findAllByProps(artwork)).toHaveLength(0);
+  expect(second.root.findAllByProps(artwork)).toHaveLength(0);
+  expect(JSON.stringify(first.toJSON())).not.toContain('"Letterpad"');
   expect(first.root.findAllByType("img")).toHaveLength(0);
   expect(JSON.stringify(first.toJSON())).not.toContain(avatarUrl);
 });
 
-it("keeps the same cover slot and switches to artwork when an image breaks", () => {
+it("removes a broken cover without inventing artwork, and retries a changed URL", () => {
   const { root, update } = create(
     <EditorialTopicStory post={topicPost("broken", coverUrl)} />
   );
   const image = root.findByType("img");
   act(() => image.props.onError?.());
   expect(root.findAllByType("img")).toHaveLength(0);
-  expect(root.findByProps({ "data-story-cover": "" })).toBeDefined();
-  expect(root.findByProps({ "data-story-cover-art": "" })).toBeDefined();
+  expect(root.findAllByProps({ "data-story-cover": "" })).toHaveLength(0);
+  expect(root.findAllByProps({ "data-story-cover-art": "" })).toHaveLength(0);
 
   const nextUrl = "https://images.example/replacement.jpg";
   act(() =>
@@ -194,7 +193,7 @@ it("keeps the same cover slot and switches to artwork when an image breaks", () 
   expect(root.findByType("img").props.src).toBe(nextUrl);
 });
 
-it("renders actual or branded artwork for homepage lead, latest, and popular cards", async () => {
+it("renders the actual lead cover without repeated placeholder artwork on latest and popular cards", async () => {
   stories.mockResolvedValueOnce([
     row("lead", "4", coverUrl),
     row("latest"),
@@ -204,64 +203,62 @@ it("renders actual or branded artwork for homepage lead, latest, and popular car
   ] as never);
 
   const { root } = create(await Homepage({}));
-  const lead = root.findByProps({ className: "editorial-lead" });
+  const lead = root.findByProps({ className: "editorial-weekly-grid" });
   expect(lead.findByType("img").props).toMatchObject({
     src: coverUrl,
-    fetchPriority: "high",
+    loading: "eager",
   });
   expect(
     root
       .findByProps({ className: "editorial-latest" })
-      .findByProps({ "data-story-cover-art": "" })
-  ).toBeDefined();
+      .findAllByProps({ "data-story-cover-art": "" })
+  ).toHaveLength(0);
   expect(
     root
       .findByProps({ className: "editorial-discovery" })
-      .findByProps({ "data-story-cover-art": "" })
-  ).toBeDefined();
+      .findAllByProps({ "data-story-cover-art": "" })
+  ).toHaveLength(0);
 });
 
-it("keeps a genuine newsroom pick and shows each story once across homepage sections", async () => {
-  const pick = row("pick");
+it("ranks six eligible stories by seven-day views and shows each story once across sections", async () => {
+  const top = Array.from({ length: 6 }, (_, index) => row(`top-${index}`));
   const latest = row("latest");
-  const popular = row("popular");
-  process.env.NEWSROOM_HOMEPAGE_URL = "https://newsroom.example/pick";
-  jest.spyOn(global, "fetch").mockResolvedValue({
-    ok: true,
-    json: async () => ({
-      version: 1,
-      editorPickId: pick.id,
-      updatedAt: new Date().toISOString(),
-    }),
-  } as Response);
-  stories.mockResolvedValueOnce([pick, latest] as never);
-  trending.mockResolvedValueOnce(
-    [pick, latest, popular, popular].map((post) => ({
-      post,
-      views: 12,
-    })) as never
-  );
-
+  jest.mocked(getWeeklyArticleViews).mockResolvedValue({
+    hidden: 10000,
+    ...Object.fromEntries(top.map((story, index) => [story.id, 100 - index])),
+  });
+  stories
+    .mockResolvedValueOnce(top.map(({ id }) => ({ id })) as never)
+    .mockResolvedValueOnce([top[0], latest] as never)
+    .mockResolvedValueOnce([...top].reverse() as never);
   const { root } = create(await Homepage({}));
-  expect(root.findByProps({ id: "editorial-lead-label" }).children).toEqual([
-    "Editor’s pick",
+  expect(root.findByProps({ id: "weekly-stories" }).children).toEqual([
+    "Most viewed this week",
   ]);
-  expect(
-    root.findByProps({ id: "editorial-discovery-label" }).children
-  ).toEqual(["Popular with readers"]);
+  const grid = root.findByProps({ className: "editorial-weekly-grid" });
+  expect(grid.findAllByType("article")).toHaveLength(6);
+  expect(storyLinks(grid).map(({ props }) => props.href)).toEqual(
+    top.map((story) => `https://${story.id}.example/post/${story.id}`)
+  );
   expect(storyLinks(root).map(({ props }) => props.href)).toEqual([
-    "https://pick.example/post/pick",
+    ...top.map((story) => `https://${story.id}.example/post/${story.id}`),
     "https://latest.example/post/latest",
-    "https://popular.example/post/popular",
   ]);
+  expect(stories).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      where: expect.objectContaining({ AND: expect.any(Array) }),
+      select: { id: true },
+    })
+  );
 });
 
 it("offers topics instead of repeating fresh stories when there are no eligible popular stories", async () => {
   stories.mockResolvedValueOnce([row("first"), row("second")] as never);
 
   const { root } = create(await Homepage({}));
-  expect(root.findByProps({ id: "editorial-lead-label" }).children).toEqual([
-    "Latest story",
+  expect(root.findByProps({ id: "weekly-stories" }).children).toEqual([
+    "Discover stories",
   ]);
   const discovery = root.findByProps({ className: "editorial-discovery" });
   expect(discovery.findByType("h2").children).toEqual(["Explore a topic"]);
@@ -295,6 +292,60 @@ it("renders canonical reading time for numeric and legacy minute values and omit
     [],
     [],
   ]);
+});
+
+it("shows descriptions and the published date on lead, latest, and recommended stories", async () => {
+  stories.mockResolvedValueOnce([
+    row("lead"),
+    row("popular"),
+    {
+      ...row("latest"),
+      sub_title: "   ",
+      excerpt: "",
+      html: "<p>A clear opening paragraph that fills in for a missing saved description.</p>",
+    },
+  ] as never);
+  trending.mockResolvedValueOnce([
+    { post: row("popular"), views: 12 },
+  ] as never);
+  const { root } = create(await Homepage({}));
+  const times = root.findAllByType("time");
+  expect(times).toHaveLength(3);
+  expect(times.map((time) => time.props.dateTime)).toEqual(
+    Array(3).fill("2026-11-20T12:00:00.000Z")
+  );
+  expect(times.map((time) => time.children.join(""))).toEqual(
+    Array(3).fill("20 Nov 2026")
+  );
+  expect(root.findAllByProps({ className: "editorial-excerpt" })).toHaveLength(
+    3
+  );
+  expect(
+    root
+      .findByProps({ className: "editorial-weekly-grid" })
+      .findAllByProps({ className: "editorial-excerpt" })
+      .at(-1)?.children
+  ).toEqual([
+    "A clear opening paragraph that fills in for a missing saved description.",
+  ]);
+});
+
+it("omits invalid publication dates instead of displaying a creation date or Invalid Date", () => {
+  const { root } = create(
+    <StoryMeta
+      story={{
+        id: "unknown-date",
+        title: "A story",
+        url: "https://writer.example/post/story",
+        author: "Writer",
+        authorId: "writer",
+        authorHref: "/@writer",
+        readingTime: "3 min read",
+        publishedAt: "not-a-date",
+      }}
+    />
+  );
+  expect(root.findAllByType("time")).toHaveLength(0);
 });
 
 it("preserves cursor pagination without a lead or recommendations on older pages", async () => {
@@ -386,8 +437,8 @@ it("recovers when the browser reports an image failure before hydration", () => 
   });
   expect(rendered!.root.findAllByType("img")).toHaveLength(0);
   expect(
-    rendered!.root.findByProps({ "data-story-cover-art": "" })
-  ).toBeDefined();
+    rendered!.root.findAllByProps({ "data-story-cover-art": "" })
+  ).toHaveLength(0);
 });
 
 it("keeps the topic navigation and searches the published feed", async () => {
@@ -453,7 +504,9 @@ it("retains homepage view and story placement analytics", async () => {
   );
 
   try {
-    stories.mockResolvedValueOnce([row("lead"), row("latest")] as never);
+    stories.mockResolvedValueOnce(
+      Array.from({ length: 8 }, (_, index) => row(`story-${index}`)) as never
+    );
     trending.mockResolvedValueOnce([
       { post: row("popular"), views: 12 },
     ] as never);
@@ -468,9 +521,12 @@ it("retains homepage view and story placement analytics", async () => {
 
     expect(sendBeacon.mock.calls).toEqual([
       ["/api/homepage-engagement?event=view"],
-      ["/api/homepage-engagement?event=lead"],
-      ["/api/homepage-engagement?event=latest"],
-      ["/api/homepage-engagement?event=recommendation"],
+      ...Array.from({ length: 6 }, () => [
+        "/api/homepage-engagement?event=lead",
+      ]),
+      ...Array.from({ length: 2 }, () => [
+        "/api/homepage-engagement?event=latest",
+      ]),
     ]);
   } finally {
     environment.restore();
