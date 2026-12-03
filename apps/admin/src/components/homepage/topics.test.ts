@@ -25,13 +25,15 @@ it("counts discoverable published posts and includes topics with one story", asy
     { name: "_topic_travel-&-adventure", _count: { posts: 30 } },
     { name: "_topic_", _count: { posts: 5 } },
   ]);
-  const resolve = tags.Query.popularTags as (
-    root: null,
-    args: object,
-    context: object
-  ) => Promise<{ rows: { slug: string }[] }>;
-  const result = await resolve(null, {}, { prisma: { tag: { findMany } } });
-  expect(result.rows.map((row) => row.slug)).toEqual([
+  const resolve = tags.Query.popularTags;
+  if (typeof resolve !== "function") throw new Error("Missing topic resolver");
+  const result = await resolve(
+    {},
+    {},
+    { prisma: { tag: { findMany } } } as never,
+    {} as never
+  );
+  expect(result.rows?.map((row) => row.slug)).toEqual([
     "_topic_travel-&-adventure",
     "_topic_literature",
   ]);
