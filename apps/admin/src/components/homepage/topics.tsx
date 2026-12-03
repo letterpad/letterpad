@@ -10,6 +10,14 @@ export const editorialTopics = [
   { title: "Writing", slug: "_topic_literature" },
 ];
 
+export function decodeTopicSlug(slug: string) {
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return slug;
+  }
+}
+
 export function editorialTopicKey(slug: string) {
   const key = slug.toLowerCase();
   return (

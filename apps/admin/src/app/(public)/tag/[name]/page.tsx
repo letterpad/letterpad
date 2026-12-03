@@ -4,7 +4,11 @@ import { getServerSession } from "next-auth";
 
 import { EditorialIntro } from "@/components/homepage/frame";
 import { EditorialTopicStory } from "@/components/homepage/story";
-import { EditorialTopicNav, topicTitle } from "@/components/homepage/topics";
+import {
+  decodeTopicSlug,
+  EditorialTopicNav,
+  topicTitle,
+} from "@/components/homepage/topics";
 import { getLetterpadPosts } from "@/components/website_v2/data";
 import { InfiniteList } from "@/components/website_v2/infinite-list";
 
@@ -18,7 +22,7 @@ function topicDescription(title: string) {
 }
 
 export function generateMetadata({ params }: TopicParams): Metadata {
-  const title = topicTitle(params.name);
+  const title = topicTitle(decodeTopicSlug(params.name));
   return {
     title: `${title} | Letterpad`,
     description: topicDescription(title),
@@ -26,7 +30,7 @@ export function generateMetadata({ params }: TopicParams): Metadata {
 }
 
 export default async function TopicPage({ params }: TopicParams) {
-  const slug = params.name;
+  const slug = decodeTopicSlug(params.name);
   const title = topicTitle(slug);
   const [data, session] = await Promise.all([
     getLetterpadPosts({ filters: { tag: slug } }),

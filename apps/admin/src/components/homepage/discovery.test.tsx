@@ -5,9 +5,14 @@ import { getWeeklyArticleViews } from "@/lib/redis";
 
 import Header from "@/components/header/Header";
 import Footer from "@/components/website_v2/Footer";
+import TopicPage, {
+  generateMetadata as topicMetadata,
+} from "@/app/(public)/tag/[name]/page";
+import { getLetterpadPosts } from "@/components/website_v2/data";
 
 import { Homepage } from "./index";
 import { EditorialTopicStory, StoryMeta, TopicStoryRow } from "./story";
+import { decodeTopicSlug } from "./topics";
 
 jest.mock("next/font/local", () => () => ({ variable: "test-font" }));
 jest.mock("next/dist/client/use-intersection", () => ({
@@ -33,6 +38,10 @@ jest.mock("@/components/website_v2/adminActions", () => ({
 jest.mock("@/components/profile-dd", () => ({ ProfileDropdown: () => null }));
 jest.mock("@/components/website_v2/data", () => ({
   doOmniSearch: jest.requireActual("./data").searchHomepageStories,
+  getLetterpadPosts: jest.fn(),
+}));
+jest.mock("@/components/website_v2/infinite-list", () => ({
+  InfiniteList: () => null,
 }));
 jest.mock("ui/dist/isomorphic.mjs", () => ({ Image: () => null }), {
   virtual: true,
@@ -79,6 +88,34 @@ const trending = jest.mocked(prisma.trending.findMany);
 const originalNewsroomUrl = process.env.NEWSROOM_HOMEPAGE_URL;
 const coverUrl = "https://images.example/story-cover.jpg";
 const avatarUrl = "https://images.example/author-avatar.jpg";
+
+it.each(["_topic_travel-%26-adventure", "_topic_travel-&-adventure"])(
+  "loads travel stories and selects a single topic for %s",
+  async (name) => {
+    jest.mocked(getLetterpadPosts).mockResolvedValueOnce({
+      letterpadLatestPosts: { __typename: "PostsNode", rows: [], count: 0 },
+    } as never);
+    const { root } = create(await TopicPage({ params: { name } }));
+    expect(getLetterpadPosts).toHaveBeenLastCalledWith({
+      filters: { tag: "_topic_travel-&-adventure" },
+    });
+    expect(root.findByType("h1").children.join("")).toBe("Travel");
+    const selected = root
+      .findByProps({ "aria-label": "Story topics" })
+      .findAllByType("a")
+      .filter(({ props }) => props["aria-current"] === "page");
+    expect(selected).toHaveLength(1);
+    expect(selected[0].props.href).toBe("/tag/_topic_travel-%26-adventure");
+    expect(topicMetadata({ params: { name } }).title).toBe(
+      "Travel | Letterpad"
+    );
+  }
+);
+
+it("keeps malformed escapes usable and decodes topic slugs only once", () => {
+  expect(decodeTopicSlug("_topic_100%")).toBe("_topic_100%");
+  expect(decodeTopicSlug("_topic_%2526")).toBe("_topic_%26");
+});
 
 function row(id: string, reading_time = "4", cover_image = "") {
   return {
