@@ -230,9 +230,13 @@ body:has(.editorial-home) {
 }
 
 .editorial-weekly-grid h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin-top: 0.85rem;
-  font-size: clamp(1.2rem, 1.8vw, 1.5rem);
-  line-height: 1.25;
+  font-size: clamp(1.0625rem, 1.35vw, 1.1875rem);
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
