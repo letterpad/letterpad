@@ -39,17 +39,41 @@ export function topicHref(slug: string) {
   return `/tag/${encodeURIComponent(slug)}`;
 }
 
+export type EditorialTopic = { title: string; slug: string; count: number };
+
+export function populatedTopics(
+  rows: ReadonlyArray<{ slug: string; count?: number | null }>
+): EditorialTopic[] {
+  const sections = new Map<string, EditorialTopic>();
+  for (const row of rows) {
+    const slug = decodeTopicSlug(row.slug.split("/").pop() ?? "");
+    if (!slug || slug === TOPIC_PREFIX || !(row.count && row.count > 0))
+      continue;
+    const key = editorialTopicKey(slug);
+    sections.set(key, { title: topicTitle(slug), slug, count: row.count });
+  }
+  return [...sections.values()];
+}
+
 export function EditorialTopicNav({
   current,
+  availableTopics,
 }: {
   current?: { slug: string } | "topics";
+  availableTopics: EditorialTopic[];
 }) {
   const slug = typeof current === "object" ? current.slug : undefined;
   const selected = slug ? editorialTopicKey(slug) : undefined;
-  const topics =
-    slug && !editorialTopics.some((topic) => topic.slug === selected)
-      ? [...editorialTopics, { title: topicTitle(slug), slug }]
-      : editorialTopics;
+  const topics = editorialTopics.filter((topic) =>
+    availableTopics.some(
+      (available) => editorialTopicKey(available.slug) === topic.slug
+    )
+  );
+  const activeTopic = availableTopics.find(
+    (topic) => editorialTopicKey(topic.slug) === selected
+  );
+  if (activeTopic && !topics.some((topic) => topic.slug === selected))
+    topics.push(activeTopic);
 
   return (
     <nav className="editorial-topics" aria-label="Story topics">

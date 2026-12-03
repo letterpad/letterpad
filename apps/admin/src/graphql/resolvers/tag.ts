@@ -1,8 +1,6 @@
 import { fieldsMap } from "graphql-fields-list";
 import {
   MutationResolvers,
-  PostStatusOptions,
-  PostTypes,
   QueryResolvers,
   TagResolvers,
   TagType,
@@ -11,6 +9,7 @@ import {
 import { ResolverContext } from "@/graphql/context";
 import { createPathWithPrefix } from "@/utils/slug";
 
+import { discoveryEligibilityWhere } from "../services/post/discoveryEligibility";
 import {
   deleteTags,
   getPostsFromTag,
@@ -29,19 +28,16 @@ const Query: QueryResolvers<ResolverContext> = {
   },
   async popularTags(_root, args, { prisma }) {
     const tags = await prisma.tag.findMany({
-      where: { name: { startsWith: TOPIC_PREFIX } },
+      where: { name: { startsWith: TOPIC_PREFIX, not: TOPIC_PREFIX } },
       select: {
         name: true,
         _count: {
           select: {
             posts: {
               where: {
-                status: PostStatusOptions.Published,
-                type: PostTypes.Post,
-                banned: false,
-                title: { notIn: ["Coming Soon", ""] },
-                excerpt: { not: "" },
-                html: { not: "" },
+                ...discoveryEligibilityWhere,
+                slug: { not: "" },
+                publishedAt: { lte: new Date() },
               },
             },
           },
@@ -51,9 +47,7 @@ const Query: QueryResolvers<ResolverContext> = {
     return {
       ok: true,
       rows: tags
-        .filter(
-          (tag) => tag.name.startsWith(TOPIC_PREFIX) && tag._count.posts > 2
-        )
+        .filter((tag) => tag.name !== TOPIC_PREFIX && tag._count.posts > 0)
         .sort(
           (a, b) =>
             b._count.posts - a._count.posts || a.name.localeCompare(b.name)

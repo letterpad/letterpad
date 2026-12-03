@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 
+import { getLetterpadCategories } from "@/components/website_v2/data";
+
 import { Ads, AutoAds } from "@/app/ads";
 import { ROLES } from "@/graphql/types";
 import { options } from "@/pages/api/auth/[...nextauth]";
@@ -10,7 +12,7 @@ import { EditorialFrame, EditorialIntro } from "./frame";
 import { EditorialStoryRow, StoryDescription, StoryMeta } from "./story";
 import { StoryCover } from "./story-cover";
 import { HomepageStoryLink, HomepageView } from "./story-link";
-import { EditorialTopicNav } from "./topics";
+import { EditorialTopicNav, populatedTopics } from "./topics";
 
 function WeeklyStories({
   stories,
@@ -78,11 +80,15 @@ function ReaderDiscovery() {
 }
 
 export async function Homepage({ cursor }: { cursor?: string }) {
-  const [{ gridStories, gridIsRanked, latest, nextCursor }, session] =
-    await Promise.all([
-      getHomepageStories(cursor),
-      getServerSession(options()),
-    ]);
+  const [
+    { gridStories, gridIsRanked, latest, nextCursor },
+    session,
+    categories,
+  ] = await Promise.all([
+    getHomepageStories(cursor),
+    getServerSession(options()),
+    getLetterpadCategories(),
+  ]);
   const canModerate = session?.user?.role === ROLES.ADMIN;
   const clientId = process.env.ADSENSE_CLIENT_ID;
   const adSlot = process.env.LETTERPAD_HOMEPAGE_AD_SLOT;
@@ -96,7 +102,9 @@ export async function Homepage({ cursor }: { cursor?: string }) {
         title="Discover independent writing"
         description="Read stories from writers across Letterpad."
       />
-      <EditorialTopicNav />
+      <EditorialTopicNav
+        availableTopics={populatedTopics(categories?.popularTags?.rows ?? [])}
+      />
       {!cursor && (
         <WeeklyStories
           stories={gridStories}

@@ -4,11 +4,16 @@ import { prisma } from "@/lib/prisma";
 import { getWeeklyArticleViews } from "@/lib/redis";
 
 import Header from "@/components/header/Header";
+import {
+  getLetterpadCategories,
+  getLetterpadPosts,
+} from "@/components/website_v2/data";
 import Footer from "@/components/website_v2/Footer";
+
 import TopicPage, {
   generateMetadata as topicMetadata,
 } from "@/app/(public)/tag/[name]/page";
-import { getLetterpadPosts } from "@/components/website_v2/data";
+import TopicsPage from "@/app/(public)/topics/page";
 
 import { Homepage } from "./index";
 import { EditorialTopicStory, StoryMeta, TopicStoryRow } from "./story";
@@ -39,6 +44,7 @@ jest.mock("@/components/profile-dd", () => ({ ProfileDropdown: () => null }));
 jest.mock("@/components/website_v2/data", () => ({
   doOmniSearch: jest.requireActual("./data").searchHomepageStories,
   getLetterpadPosts: jest.fn(),
+  getLetterpadCategories: jest.fn(),
 }));
 jest.mock("@/components/website_v2/infinite-list", () => ({
   InfiniteList: () => null,
@@ -49,7 +55,11 @@ jest.mock("ui/dist/isomorphic.mjs", () => ({ Image: () => null }), {
 jest.mock("/public/logo/logo-full.png", () => ({ src: "test-logo" }), {
   virtual: true,
 });
-jest.mock("@/track", () => ({ track: jest.fn() }));
+jest.mock("@/track", () => ({
+  track: jest.fn(),
+  EventAction: { Click: "click" },
+  EventCategory: { Topic: "topic" },
+}));
 jest.mock("@/app/ads", () => ({ Ads: () => null }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -169,11 +179,43 @@ function storyLinks(root: ReactTestInstance) {
 }
 
 beforeEach(() => {
+  jest
+    .mocked(getLetterpadCategories)
+    .mockReset()
+    .mockResolvedValue({
+      popularTags: {
+        rows: [
+          { slug: "/tag/_topic_technology", count: 10 },
+          { slug: "/tag/_topic_travel-&-adventure", count: 30 },
+          { slug: "/tag/_topic_photography", count: 0 },
+          { slug: "/tag/_topic_literature", count: 1 },
+          { slug: "/tag/_topic_", count: 5 },
+        ],
+      },
+    } as never);
   delete process.env.NEWSROOM_HOMEPAGE_URL;
   stories.mockReset().mockResolvedValue([]);
   jest.mocked(getWeeklyArticleViews).mockReset().mockResolvedValue({});
   findPick.mockReset().mockResolvedValue(null);
   trending.mockReset().mockResolvedValue([]);
+});
+
+it("omits empty topics from the homepage navigation and topic directory", async () => {
+  const home = create(await Homepage({})).root;
+  const nav = home.findByProps({ "aria-label": "Story topics" });
+  const links = nav.findAllByType("a").map(({ props }) => props.href);
+  expect(links).toContain("/tag/_topic_technology");
+  expect(links).toContain("/tag/_topic_literature");
+  expect(links).not.toContain("/tag/_topic_photography");
+  const directory = create(await TopicsPage()).root.findByProps({
+    "aria-label": "All topics",
+  });
+  const directoryLinks = directory
+    .findAllByType("a")
+    .map(({ props }) => props.href);
+  expect(directoryLinks).toHaveLength(3);
+  expect(directoryLinks).not.toContain("/tag/_topic_photography");
+  expect(directoryLinks).not.toContain("/tag/_topic_");
 });
 
 afterEach(() => {

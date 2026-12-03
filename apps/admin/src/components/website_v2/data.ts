@@ -59,6 +59,7 @@ export async function getLetterpadCategories() {
     }),
     next: {
       tags: ["categories"],
+      revalidate: 300,
     },
     cache: "force-cache",
   });

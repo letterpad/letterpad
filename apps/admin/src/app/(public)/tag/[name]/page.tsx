@@ -7,9 +7,13 @@ import { EditorialTopicStory } from "@/components/homepage/story";
 import {
   decodeTopicSlug,
   EditorialTopicNav,
+  populatedTopics,
   topicTitle,
 } from "@/components/homepage/topics";
-import { getLetterpadPosts } from "@/components/website_v2/data";
+import {
+  getLetterpadCategories,
+  getLetterpadPosts,
+} from "@/components/website_v2/data";
 import { InfiniteList } from "@/components/website_v2/infinite-list";
 
 import { ROLES } from "@/graphql/types";
@@ -32,9 +36,10 @@ export function generateMetadata({ params }: TopicParams): Metadata {
 export default async function TopicPage({ params }: TopicParams) {
   const slug = decodeTopicSlug(params.name);
   const title = topicTitle(slug);
-  const [data, session] = await Promise.all([
+  const [data, session, categories] = await Promise.all([
     getLetterpadPosts({ filters: { tag: slug } }),
     getServerSession(options()),
+    getLetterpadCategories(),
   ]);
   const result = data?.letterpadLatestPosts;
   const rows = result?.__typename === "PostsNode" ? result.rows : [];
@@ -44,7 +49,10 @@ export default async function TopicPage({ params }: TopicParams) {
   return (
     <>
       <EditorialIntro title={title} description={topicDescription(title)} />
-      <EditorialTopicNav current={{ slug }} />
+      <EditorialTopicNav
+        current={{ slug }}
+        availableTopics={populatedTopics(categories?.popularTags?.rows ?? [])}
+      />
       <section
         className="editorial-stories editorial-topic-stories"
         aria-labelledby="topic-stories"
