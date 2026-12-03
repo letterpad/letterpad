@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { AdminActions } from "@/components/website_v2/adminActions";
 
+import type { UnsplashCoverPhoto } from "./cover-photo";
 import { formatReadingTime } from "./reading-time";
 import { StoryCover } from "./story-cover";
 import { HomepageStoryLink } from "./story-link";
@@ -12,6 +13,7 @@ type EditorialStory = {
   title: string;
   url: string;
   cover?: string;
+  photo?: UnsplashCoverPhoto;
   images?: string[];
   description?: string;
   author: string;
@@ -87,9 +89,11 @@ export function EditorialStoryRow({
       </div>
       <StoryCover
         storyId={story.id}
+        storyUrl={story.url}
         title={story.title}
         description={story.description}
         src={story.cover}
+        photo={story.photo}
         images={story.images}
       />
     </article>

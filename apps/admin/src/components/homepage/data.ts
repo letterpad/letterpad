@@ -2,12 +2,13 @@ import { Prisma } from "@prisma/client";
 import { PostStatusOptions, PostTypes } from "letterpad-graphql";
 
 import { prisma } from "@/lib/prisma";
-import { getHomepageReviews } from "@/lib/redis";
+import { getHomepageCoverPhotos, getHomepageReviews } from "@/lib/redis";
 
 import { getRootUrl } from "@/shared/getRootUrl";
 import { isPostgresDb } from "@/utils/utils";
 
 import { storyImages } from "./cover-content";
+import type { UnsplashCoverPhoto } from "./cover-photo";
 import { formatReadingTime } from "./reading-time";
 import { buildHomepageRecommendations } from "./recommendations";
 
@@ -59,7 +60,10 @@ function pageUrl(value: string, base?: string) {
   }
 }
 
-function storyFromRow(row: StoryRow) {
+function storyFromRow(
+  row: StoryRow,
+  coverPhotos: Record<string, UnsplashCoverPhoto> = {}
+) {
   if (!row.author || !row.publishedAt) return null;
   const { id: authorId, name, username, favourite, setting } = row.author;
   const domain = new URL(getRootUrl()).host;
@@ -70,13 +74,18 @@ function storyFromRow(row: StoryRow) {
   if (!baseUrl) return null;
   const url = pageUrl(`/post/${encodeURIComponent(row.slug)}`, baseUrl);
   if (!url) return null;
-  const cover = row.cover_image?.trim();
+  const rawCover = row.cover_image?.trim();
+  const cover =
+    rawCover && !/\/blog-images\/ai-generated-homepage\//i.test(rawCover)
+      ? rawCover
+      : undefined;
 
   return {
     id: row.id,
     title: row.title,
     url,
     cover: cover ? pageUrl(cover, getRootUrl()) : undefined,
+    photo: coverPhotos[row.id] || undefined,
     images: storyImages(cover || "", row.html, baseUrl),
     description: (row.sub_title || row.excerpt).trim(),
     author: name || username,
@@ -179,9 +188,14 @@ export async function getHomepageStories(cursor?: string) {
     popularPromise,
     pickPromise,
   ]);
+  const coverPhotos = await getHomepageCoverPhotos([
+    ...latestRows.map((row) => row.id),
+    ...popularRows.map((row) => row.post.id),
+    ...(pickId ? [pickId] : []),
+  ]).catch(() => null);
   const latest = latestRows
     .slice(0, latestPageSize)
-    .map(storyFromRow)
+    .map((row) => storyFromRow(row, coverPhotos || {}))
     .filter((story): story is HomepageStory => !!story);
   const newsroomRow = pickId
     ? (latestRows.find(({ id }) => id === pickId) ??
@@ -190,14 +204,15 @@ export async function getHomepageStories(cursor?: string) {
         select: storySelect,
       })))
     : null;
-  const newsroomPick = newsroomRow && storyFromRow(newsroomRow);
+  const newsroomPick =
+    newsroomRow && storyFromRow(newsroomRow, coverPhotos || {});
   const lead = cursor ? null : (newsroomPick ?? latest[0] ?? null);
   const visibleIds = new Set([
     ...(lead ? [lead.id] : []),
     ...latest.map(({ id }) => id),
   ]);
   const popular = popularRows.flatMap(({ post, views }) => {
-    const story = storyFromRow(post);
+    const story = storyFromRow(post, coverPhotos || {});
     return story ? [{ story, views }] : [];
   });
   const recommendations = buildHomepageRecommendations<HomepageStory>(
@@ -235,6 +250,6 @@ export async function searchHomepageStories(query: string) {
     take: 12,
   });
   return rows
-    .map(storyFromRow)
+    .map((row) => storyFromRow(row))
     .filter((story): story is HomepageStory => !!story);
 }

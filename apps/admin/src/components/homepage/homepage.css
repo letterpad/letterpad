@@ -239,8 +239,7 @@ body:has(.editorial-home) {
   width: clamp(3.75rem, 7vw, 6.25rem);
 }
 
-.editorial-cover > img,
-.editorial-cover-art {
+.editorial-cover > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -252,11 +251,29 @@ body:has(.editorial-home) {
   object-fit: cover;
 }
 
-.editorial-cover-art {
-  background-color: #e0e7ff;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
+.editorial-cover-group--row {
+  width: clamp(4.5rem, 14vw, 12rem);
+}
+
+.editorial-cover-group--popular {
+  width: clamp(3.75rem, 7vw, 6.25rem);
+}
+
+.editorial-cover-group > .editorial-cover {
+  width: 100%;
+}
+
+.editorial-cover-credit {
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.625rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.editorial-cover-credit a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .editorial-lead h3 {
@@ -355,6 +372,11 @@ body:has(.editorial-home) {
   padding-block: 0.5rem;
   color: var(--accent);
   font-weight: 600;
+}
+
+.editorial-latest article:not(:has([data-story-cover])),
+.editorial-discovery li:not(:has([data-story-cover])) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .editorial-about {
@@ -512,7 +534,7 @@ body:has(.editorial-home) {
     aspect-ratio: 2 / 1;
   }
 
-  .editorial-cover--popular {
+  .editorial-cover-group--popular {
     width: clamp(4.5rem, 14vw, 12rem);
   }
 

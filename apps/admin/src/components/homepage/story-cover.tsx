@@ -2,88 +2,97 @@
 
 import { useState } from "react";
 
-import { coverTopic } from "./cover-topic";
+import type { UnsplashCoverPhoto } from "./cover-photo";
 
-const artwork: Record<string, string> = {
-  writing: "/homepage/artwork/writing.webp",
-  code: "/homepage/artwork/technology.webp",
-  game: "/homepage/artwork/gaming.webp",
-  food: "/homepage/artwork/food.webp",
-  camera: "/homepage/artwork/photography.webp",
-  landscape: "/homepage/artwork/travel.webp",
-  science: "/homepage/artwork/science.webp",
-  culture: "/homepage/artwork/culture.webp",
-};
+type Placement = "lead" | "row" | "popular";
 
-function CoverImage({
+function CoverContent({
   sources,
-  priority,
+  photo,
+  placement,
 }: {
   sources: string[];
-  priority: boolean;
+  photo?: UnsplashCoverPhoto;
+  placement: Placement;
 }) {
   const [index, setIndex] = useState(0);
   const src = sources[index];
-
+  // New stories stay text-only until an appropriate photo has been selected.
   if (!src) return null;
+  const showCredit = src === photo?.src;
 
   return (
-    <img
-      key={src}
-      alt=""
-      src={src}
-      loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : undefined}
-      decoding="async"
-      ref={(image) => {
-        // An eager image can fail before React attaches its error handler.
-        if (image?.complete && image.naturalWidth === 0) setIndex(index + 1);
-      }}
-      onError={() => setIndex(index + 1)}
-    />
+    <figure
+      className={`editorial-cover-group editorial-cover-group--${placement}`}
+      data-story-cover-group=""
+    >
+      <div
+        className={`editorial-cover editorial-cover--${placement}`}
+        data-story-cover=""
+        data-photo-id={showCredit ? photo.photoId : undefined}
+      >
+        <img
+          key={src}
+          alt=""
+          src={src}
+          loading={placement === "lead" ? "eager" : "lazy"}
+          fetchPriority={placement === "lead" ? "high" : undefined}
+          decoding="async"
+          ref={(image) => {
+            // Eager images can fail before React attaches the error handler.
+            if (image?.complete && image.naturalWidth === 0)
+              setIndex(index + 1);
+          }}
+          onError={() => setIndex(index + 1)}
+        />
+      </div>
+      {showCredit && (
+        <figcaption className="editorial-cover-credit">
+          Photo:{" "}
+          <a
+            href={photo.photographerUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {photo.photographer}
+          </a>{" "}
+          /{" "}
+          <a href={photo.photoUrl} target="_blank" rel="noopener noreferrer">
+            Unsplash
+          </a>
+        </figcaption>
+      )}
+    </figure>
   );
 }
 
 export function StoryCover({
   storyId,
-  title,
-  description,
   src,
   images = [],
+  photo,
   placement = "row",
 }: {
   storyId: string;
+  storyUrl?: string;
   title: string;
   description?: string;
   src?: string;
   images?: string[];
-  placement?: "lead" | "row" | "popular";
+  photo?: UnsplashCoverPhoto;
+  placement?: Placement;
 }) {
-  const topic = coverTopic(title, description);
   const sources = [
-    ...new Set([src, ...images].filter((value): value is string => !!value)),
+    ...new Set(
+      [src, ...images, photo?.src].filter((value): value is string => !!value)
+    ),
   ];
-
   return (
-    <div
-      className={`editorial-cover editorial-cover--${placement}`}
-      data-story-cover=""
-    >
-      <span
-        className="editorial-cover-art"
-        data-story-cover-art=""
-        data-palette={topic.palette}
-        data-cover-topic={topic.art}
-        aria-hidden="true"
-        style={{ backgroundImage: `url(${artwork[topic.art]})` }}
-      />
-      {!!sources.length && (
-        <CoverImage
-          key={`${storyId}:${sources.join("|")}`}
-          sources={sources}
-          priority={placement === "lead"}
-        />
-      )}
-    </div>
+    <CoverContent
+      key={`${storyId}:${sources.join("|")}`}
+      sources={sources}
+      photo={photo}
+      placement={placement}
+    />
   );
 }

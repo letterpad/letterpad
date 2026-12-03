@@ -1,5 +1,7 @@
 import { Redis } from "@upstash/redis";
 
+import type { UnsplashCoverPhoto } from "@/components/homepage/cover-photo";
+
 let client: Redis;
 
 if (process.env.REDIS_URL && process.env.UPSTASH_REDIS_TOKEN) {
@@ -15,6 +17,14 @@ export type HomepageReview = {
 };
 
 const homepageReviewsKey = "letterpad:homepage-reviews:v1";
+
+export async function getHomepageCoverPhotos(postIds: string[]) {
+  if (!client || !postIds.length) return {};
+  return client.hmget<Record<string, UnsplashCoverPhoto>>(
+    "letterpad:homepage-covers:v1",
+    ...new Set(postIds)
+  );
+}
 
 export async function getHomepageReviews() {
   return client?.hgetall<Record<string, HomepageReview>>(homepageReviewsKey);

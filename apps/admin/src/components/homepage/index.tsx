@@ -28,20 +28,21 @@ function LeadStory({
         {isPick ? "Editor’s pick" : "Latest story"}
       </h2>
       <article>
+        <StoryCover
+          storyId={story.id}
+          storyUrl={story.url}
+          title={story.title}
+          src={story.cover}
+          images={story.images}
+          photo={story.photo}
+          placement="lead"
+        />
         <HomepageStoryLink
           href={story.url}
           prefetch={false}
           className="editorial-lead-link"
           placement="lead"
         >
-          <StoryCover
-            storyId={story.id}
-            title={story.title}
-            description={story.description}
-            src={story.cover}
-            images={story.images}
-            placement="lead"
-          />
           <h3>{story.title}</h3>
         </HomepageStoryLink>
         {story.description && (
@@ -91,9 +92,11 @@ function ReaderDiscovery({
               </div>
               <StoryCover
                 storyId={story.id}
+                storyUrl={story.url}
                 title={story.title}
                 description={story.description}
                 src={story.cover}
+                photo={story.photo}
                 images={story.images}
                 placement="popular"
               />

@@ -1,8 +1,20 @@
 import { act, create } from "react-test-renderer";
 
 import { storyImages } from "./cover-content";
-import { coverTopic } from "./cover-topic";
 import { StoryCover } from "./story-cover";
+
+const photo = {
+  photoId: "rice-photo",
+  src: "https://images.unsplash.com/photo-rice",
+  photographer: "Test Photographer",
+  photographerUrl:
+    "https://unsplash.com/@photographer?utm_source=letterpad&utm_medium=referral",
+  photoUrl:
+    "https://unsplash.com/photos/rice-photo?utm_source=letterpad&utm_medium=referral",
+  query: "cooked rice",
+  selectedAt: "2026-12-03T00:00:00Z",
+  articleUrl: "https://writer.example/post/rice",
+};
 
 it("uses the author cover before article images and skips invalid URLs, small images, and duplicates", () => {
   expect(
@@ -26,38 +38,37 @@ it("uses the author cover before article images and skips invalid URLs, small im
   ]);
 });
 
-it("tries an article image after a broken cover, then keeps story artwork if all images fail", () => {
+it("tries article images before the selected Unsplash photo and shows credit only for that photo", () => {
   const { root } = create(
     <StoryCover
       storyId="rice"
       title="Cooking jasmine rice"
       src="https://images.example/broken.jpg"
       images={["https://images.example/rice.jpg"]}
+      photo={photo}
     />
   );
+  expect(root.findAllByType("figcaption")).toHaveLength(0);
   act(() => root.findByType("img").props.onError());
   expect(root.findByType("img").props.src).toBe(
     "https://images.example/rice.jpg"
   );
   act(() => root.findByType("img").props.onError());
+  expect(root.findByType("img").props.src).toBe(photo.src);
+  expect(
+    root
+      .findByType("figcaption")
+      .findAllByType("a")
+      .map((link) => link.props.href)
+  ).toEqual([photo.photographerUrl, photo.photoUrl]);
+  act(() => root.findByType("img").props.onError());
   expect(root.findAllByType("img")).toHaveLength(0);
-  expect(root.findByProps({ "data-cover-topic": "food" })).toBeDefined();
+  expect(root.findAllByType("figure")).toHaveLength(0);
 });
 
-it.each([
-  ["Keeping Up With Dota 2 Patches Without Losing the Plot", "game"],
-  ["GitHub corrected Code Quality settings", "code"],
-  ["Rinsing and soaking jasmine rice", "food"],
-  ["A quiet afternoon", "writing"],
-])("matches the illustration to %s", (title, art) => {
-  expect(coverTopic(title).art).toBe(art);
-});
-
-it("prefers title context over the excerpt and does not match partial words", () => {
-  expect(coverTopic("Photography on the coast", "AI tools and code").art).toBe(
-    "camera"
-  );
-  expect(coverTopic("A chair in Spain").art).toBe("writing");
+it("leaves new stories text-only until the daily service selects a photo", () => {
+  const tree = create(<StoryCover storyId="new" title="A new story" />);
+  expect(tree.toJSON()).toBeNull();
   expect(
     storyImages("javascript:alert(1)", "", "https://writer.example")
   ).toEqual([]);

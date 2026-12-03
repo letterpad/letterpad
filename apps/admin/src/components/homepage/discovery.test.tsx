@@ -47,7 +47,10 @@ jest.mock("@/lib/prisma", () => ({
     trending: { findMany: jest.fn() },
   },
 }));
-jest.mock("@/lib/redis", () => ({ getHomepageReviews: async () => null }));
+jest.mock("@/lib/redis", () => ({
+  getHomepageReviews: async () => null,
+  getHomepageCoverPhotos: async () => null,
+}));
 jest.mock("@/shared/getRootUrl", () => ({
   getRootUrl: () => "https://letterpad.example/",
 }));
@@ -140,7 +143,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("renders the post cover and gives covered and coverless topic cards the same cover slot", () => {
+it("renders an author's cover and leaves a coverless topic card text-only", () => {
   const { root } = create(
     <>
       <EditorialTopicStory post={topicPost("covered", coverUrl)} />
@@ -154,41 +157,31 @@ it("renders the post cover and gives covered and coverless topic cards the same 
     alt: "",
     loading: "lazy",
   });
-  expect(covered.findByProps({ "data-story-cover": "" }).props.className).toBe(
-    coverless.findByProps({ "data-story-cover": "" }).props.className
-  );
+  expect(covered.findByProps({ "data-story-cover": "" })).toBeDefined();
+  expect(coverless.findAllByProps({ "data-story-cover": "" })).toHaveLength(0);
 });
 
-it("renders deterministic story artwork for a coverless story without using the avatar", () => {
+it("does not manufacture placeholder artwork or use an author's avatar as a cover", () => {
   const post = topicPost("coverless", "");
   const first = create(<EditorialTopicStory post={post} />);
   const second = create(<EditorialTopicStory post={post} />);
   const artwork = { "data-story-cover-art": "" };
-  const firstArt = first.root.findByProps(artwork);
-  const secondArt = second.root.findByProps(artwork);
-  expect(firstArt.props["data-palette"]).toEqual(
-    secondArt.props["data-palette"]
-  );
-  expect(firstArt.props.style.backgroundImage).toBe(
-    "url(/homepage/artwork/writing.webp)"
-  );
-  expect(firstArt.children).toHaveLength(0);
-  expect(firstArt.findAllByType("svg")).toHaveLength(0);
+  expect(first.root.findAllByProps(artwork)).toHaveLength(0);
+  expect(second.root.findAllByProps(artwork)).toHaveLength(0);
   expect(JSON.stringify(first.toJSON())).not.toContain('"Letterpad"');
-  expect(firstArt.props["aria-hidden"]).toBe("true");
   expect(first.root.findAllByType("img")).toHaveLength(0);
   expect(JSON.stringify(first.toJSON())).not.toContain(avatarUrl);
 });
 
-it("keeps the same cover slot and switches to artwork when an image breaks", () => {
+it("removes a broken cover without inventing artwork, and retries a changed URL", () => {
   const { root, update } = create(
     <EditorialTopicStory post={topicPost("broken", coverUrl)} />
   );
   const image = root.findByType("img");
   act(() => image.props.onError?.());
   expect(root.findAllByType("img")).toHaveLength(0);
-  expect(root.findByProps({ "data-story-cover": "" })).toBeDefined();
-  expect(root.findByProps({ "data-story-cover-art": "" })).toBeDefined();
+  expect(root.findAllByProps({ "data-story-cover": "" })).toHaveLength(0);
+  expect(root.findAllByProps({ "data-story-cover-art": "" })).toHaveLength(0);
 
   const nextUrl = "https://images.example/replacement.jpg";
   act(() =>
@@ -197,7 +190,7 @@ it("keeps the same cover slot and switches to artwork when an image breaks", () 
   expect(root.findByType("img").props.src).toBe(nextUrl);
 });
 
-it("renders actual or story artwork for homepage lead, latest, and popular cards", async () => {
+it("renders the actual lead cover without repeated placeholder artwork on latest and popular cards", async () => {
   stories.mockResolvedValueOnce([
     row("lead", "4", coverUrl),
     row("latest"),
@@ -215,13 +208,13 @@ it("renders actual or story artwork for homepage lead, latest, and popular cards
   expect(
     root
       .findByProps({ className: "editorial-latest" })
-      .findByProps({ "data-story-cover-art": "" })
-  ).toBeDefined();
+      .findAllByProps({ "data-story-cover-art": "" })
+  ).toHaveLength(0);
   expect(
     root
       .findByProps({ className: "editorial-discovery" })
-      .findByProps({ "data-story-cover-art": "" })
-  ).toBeDefined();
+      .findAllByProps({ "data-story-cover-art": "" })
+  ).toHaveLength(0);
 });
 
 it("keeps a genuine newsroom pick and shows each story once across homepage sections", async () => {
@@ -389,8 +382,8 @@ it("recovers when the browser reports an image failure before hydration", () => 
   });
   expect(rendered!.root.findAllByType("img")).toHaveLength(0);
   expect(
-    rendered!.root.findByProps({ "data-story-cover-art": "" })
-  ).toBeDefined();
+    rendered!.root.findAllByProps({ "data-story-cover-art": "" })
+  ).toHaveLength(0);
 });
 
 it("keeps the topic navigation and searches the published feed", async () => {
