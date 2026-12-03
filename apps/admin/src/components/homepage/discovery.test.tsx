@@ -1,6 +1,7 @@
 import { act, create, ReactTestInstance } from "react-test-renderer";
 
 import { prisma } from "@/lib/prisma";
+import { getWeeklyArticleViews } from "@/lib/redis";
 
 import Header from "@/components/header/Header";
 import Footer from "@/components/website_v2/Footer";
@@ -50,6 +51,7 @@ jest.mock("@/lib/prisma", () => ({
 jest.mock("@/lib/redis", () => ({
   getHomepageReviews: async () => null,
   getHomepageCoverPhotos: async () => null,
+  getWeeklyArticleViews: jest.fn(async () => ({})),
 }));
 jest.mock("@/shared/getRootUrl", () => ({
   getRootUrl: () => "https://letterpad.example/",
@@ -132,6 +134,7 @@ function storyLinks(root: ReactTestInstance) {
 beforeEach(() => {
   delete process.env.NEWSROOM_HOMEPAGE_URL;
   stories.mockReset().mockResolvedValue([]);
+  jest.mocked(getWeeklyArticleViews).mockReset().mockResolvedValue({});
   findPick.mockReset().mockResolvedValue(null);
   trending.mockReset().mockResolvedValue([]);
 });
@@ -200,10 +203,10 @@ it("renders the actual lead cover without repeated placeholder artwork on latest
   ] as never);
 
   const { root } = create(await Homepage({}));
-  const lead = root.findByProps({ className: "editorial-lead" });
+  const lead = root.findByProps({ className: "editorial-weekly-grid" });
   expect(lead.findByType("img").props).toMatchObject({
     src: coverUrl,
-    fetchPriority: "high",
+    loading: "eager",
   });
   expect(
     root
@@ -217,47 +220,45 @@ it("renders the actual lead cover without repeated placeholder artwork on latest
   ).toHaveLength(0);
 });
 
-it("keeps a genuine newsroom pick and shows each story once across homepage sections", async () => {
-  const pick = row("pick");
+it("ranks six eligible stories by seven-day views and shows each story once across sections", async () => {
+  const top = Array.from({ length: 6 }, (_, index) => row(`top-${index}`));
   const latest = row("latest");
-  const popular = row("popular");
-  process.env.NEWSROOM_HOMEPAGE_URL = "https://newsroom.example/pick";
-  jest.spyOn(global, "fetch").mockResolvedValue({
-    ok: true,
-    json: async () => ({
-      version: 1,
-      editorPickId: pick.id,
-      updatedAt: new Date().toISOString(),
-    }),
-  } as Response);
-  stories.mockResolvedValueOnce([pick, latest] as never);
-  trending.mockResolvedValueOnce(
-    [pick, latest, popular, popular].map((post) => ({
-      post,
-      views: 12,
-    })) as never
-  );
-
+  jest.mocked(getWeeklyArticleViews).mockResolvedValue({
+    hidden: 10000,
+    ...Object.fromEntries(top.map((story, index) => [story.id, 100 - index])),
+  });
+  stories
+    .mockResolvedValueOnce(top.map(({ id }) => ({ id })) as never)
+    .mockResolvedValueOnce([top[0], latest] as never)
+    .mockResolvedValueOnce([...top].reverse() as never);
   const { root } = create(await Homepage({}));
-  expect(root.findByProps({ id: "editorial-lead-label" }).children).toEqual([
-    "Editor’s pick",
+  expect(root.findByProps({ id: "weekly-stories" }).children).toEqual([
+    "Most viewed this week",
   ]);
-  expect(
-    root.findByProps({ id: "editorial-discovery-label" }).children
-  ).toEqual(["Popular with readers"]);
+  const grid = root.findByProps({ className: "editorial-weekly-grid" });
+  expect(grid.findAllByType("article")).toHaveLength(6);
+  expect(storyLinks(grid).map(({ props }) => props.href)).toEqual(
+    top.map((story) => `https://${story.id}.example/post/${story.id}`)
+  );
   expect(storyLinks(root).map(({ props }) => props.href)).toEqual([
-    "https://pick.example/post/pick",
+    ...top.map((story) => `https://${story.id}.example/post/${story.id}`),
     "https://latest.example/post/latest",
-    "https://popular.example/post/popular",
   ]);
+  expect(stories).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      where: expect.objectContaining({ AND: expect.any(Array) }),
+      select: { id: true },
+    })
+  );
 });
 
 it("offers topics instead of repeating fresh stories when there are no eligible popular stories", async () => {
   stories.mockResolvedValueOnce([row("first"), row("second")] as never);
 
   const { root } = create(await Homepage({}));
-  expect(root.findByProps({ id: "editorial-lead-label" }).children).toEqual([
-    "Latest story",
+  expect(root.findByProps({ id: "weekly-stories" }).children).toEqual([
+    "Discover stories",
   ]);
   const discovery = root.findByProps({ className: "editorial-discovery" });
   expect(discovery.findByType("h2").children).toEqual(["Explore a topic"]);
@@ -296,6 +297,7 @@ it("renders canonical reading time for numeric and legacy minute values and omit
 it("shows descriptions and the published date on lead, latest, and recommended stories", async () => {
   stories.mockResolvedValueOnce([
     row("lead"),
+    row("popular"),
     {
       ...row("latest"),
       sub_title: "   ",
@@ -320,8 +322,9 @@ it("shows descriptions and the published date on lead, latest, and recommended s
   );
   expect(
     root
-      .findByProps({ className: "editorial-latest" })
-      .findByProps({ className: "editorial-excerpt" }).children
+      .findByProps({ className: "editorial-weekly-grid" })
+      .findAllByProps({ className: "editorial-excerpt" })
+      .at(-1)?.children
   ).toEqual([
     "A clear opening paragraph that fills in for a missing saved description.",
   ]);
@@ -501,7 +504,9 @@ it("retains homepage view and story placement analytics", async () => {
   );
 
   try {
-    stories.mockResolvedValueOnce([row("lead"), row("latest")] as never);
+    stories.mockResolvedValueOnce(
+      Array.from({ length: 8 }, (_, index) => row(`story-${index}`)) as never
+    );
     trending.mockResolvedValueOnce([
       { post: row("popular"), views: 12 },
     ] as never);
@@ -516,9 +521,12 @@ it("retains homepage view and story placement analytics", async () => {
 
     expect(sendBeacon.mock.calls).toEqual([
       ["/api/homepage-engagement?event=view"],
-      ["/api/homepage-engagement?event=lead"],
-      ["/api/homepage-engagement?event=latest"],
-      ["/api/homepage-engagement?event=recommendation"],
+      ...Array.from({ length: 6 }, () => [
+        "/api/homepage-engagement?event=lead",
+      ]),
+      ...Array.from({ length: 2 }, () => [
+        "/api/homepage-engagement?event=latest",
+      ]),
     ]);
   } finally {
     environment.restore();

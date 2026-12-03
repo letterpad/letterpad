@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import type { UnsplashCoverPhoto } from "./cover-photo";
 
-type Placement = "lead" | "row" | "popular";
+type Placement = "lead" | "row" | "popular" | "grid";
 
 function CoverContent({
   sources,
@@ -35,7 +35,9 @@ function CoverContent({
           key={src}
           alt=""
           src={src}
-          loading={placement === "lead" ? "eager" : "lazy"}
+          loading={
+            placement === "lead" || placement === "grid" ? "eager" : "lazy"
+          }
           fetchPriority={placement === "lead" ? "high" : undefined}
           decoding="async"
           ref={(image) => {

@@ -2,7 +2,11 @@ import { Prisma } from "@prisma/client";
 import { PostStatusOptions, PostTypes } from "letterpad-graphql";
 
 import { prisma } from "@/lib/prisma";
-import { getHomepageCoverPhotos, getHomepageReviews } from "@/lib/redis";
+import {
+  getHomepageCoverPhotos,
+  getHomepageReviews,
+  getWeeklyArticleViews,
+} from "@/lib/redis";
 
 import { getRootUrl } from "@/shared/getRootUrl";
 import { isPostgresDb } from "@/utils/utils";
@@ -10,7 +14,7 @@ import { isPostgresDb } from "@/utils/utils";
 import { storyDescription, storyImages } from "./cover-content";
 import type { UnsplashCoverPhoto } from "./cover-photo";
 import { formatReadingTime } from "./reading-time";
-import { buildHomepageRecommendations } from "./recommendations";
+import { rankWeeklyIds } from "./weekly-views";
 
 const storySelect = {
   id: true,
@@ -99,38 +103,6 @@ function storyFromRow(
 
 export type HomepageStory = NonNullable<ReturnType<typeof storyFromRow>>;
 
-async function getNewsroomPick() {
-  const endpoint = process.env.NEWSROOM_HOMEPAGE_URL;
-  if (!endpoint) return null;
-
-  try {
-    const url = new URL(endpoint);
-    if (url.protocol !== "https:" && process.env.NODE_ENV === "production")
-      return null;
-    const response = await fetch(url, {
-      redirect: "error",
-      signal: AbortSignal.timeout(1500),
-      next: { revalidate: 60 },
-    });
-    if (!response.ok) return null;
-    const data = await response.json();
-    const updated = Date.parse(data.updatedAt);
-    const now = Date.now();
-    if (
-      data.version !== 1 ||
-      !Number.isFinite(updated) ||
-      updated > now + 60_000 ||
-      updated < now - 36 * 3_600_000 ||
-      typeof data.editorPickId !== "string" ||
-      !/^[\w-]{1,100}$/.test(data.editorPickId)
-    )
-      return null;
-    return data.editorPickId as string;
-  } catch {
-    return null;
-  }
-}
-
 const latestPageSize = 10;
 
 async function getHomepageStoryFilter(): Promise<Prisma.PostWhereInput> {
@@ -165,70 +137,65 @@ async function getHomepageStoryFilter(): Promise<Prisma.PostWhereInput> {
 }
 
 export async function getHomepageStories(cursor?: string) {
-  const where = await getHomepageStoryFilter();
-  const popularWhere = { ...where, excerpt: { not: "" } };
-  const pickPromise = cursor ? Promise.resolve(null) : getNewsroomPick();
-  const latestPromise = prisma.post.findMany({
-    where,
-    select: storySelect,
-    orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
-    take: latestPageSize + 1,
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-  });
-  const popularPromise = cursor
-    ? Promise.resolve([])
-    : prisma.trending.findMany({
-        where: { post: popularWhere },
-        orderBy: [{ views: "desc" }, { updatedAt: "desc" }],
-        take: 40,
-        select: { views: true, post: { select: storySelect } },
-      });
-  const [latestRows, popularRows, pickId] = await Promise.all([
-    latestPromise,
-    popularPromise,
-    pickPromise,
+  const [where, views] = await Promise.all([
+    getHomepageStoryFilter(),
+    cursor
+      ? Promise.resolve({} as Record<string, number>)
+      : getWeeklyArticleViews().catch(() => ({}) as Record<string, number>),
   ]);
-  const coverPhotos = await getHomepageCoverPhotos([
+  const rankedIds = rankWeeklyIds(views);
+  const eligible = rankedIds.length
+    ? await prisma.post.findMany({
+        where: { AND: [where, { id: { in: rankedIds } }] },
+        select: { id: true },
+      })
+    : [];
+  const eligibleIds = new Set(eligible.map((post) => post.id));
+  const topIds = rankedIds.filter((id) => eligibleIds.has(id)).slice(0, 6);
+  const [latestRows, rankedRows] = await Promise.all([
+    prisma.post.findMany({
+      where,
+      select: storySelect,
+      orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+      take: latestPageSize + (cursor ? 0 : 6) + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    }),
+    topIds.length
+      ? prisma.post.findMany({
+          where: { AND: [where, { id: { in: topIds } }] },
+          select: storySelect,
+        })
+      : Promise.resolve([]),
+  ]);
+  const photos = await getHomepageCoverPhotos([
     ...latestRows.map((row) => row.id),
-    ...popularRows.map((row) => row.post.id),
-    ...(pickId ? [pickId] : []),
+    ...rankedRows.map((row) => row.id),
   ]).catch(() => null);
-  const latest = latestRows
-    .slice(0, latestPageSize)
-    .map((row) => storyFromRow(row, coverPhotos || {}))
-    .filter((story): story is HomepageStory => !!story);
-  const newsroomRow = pickId
-    ? (latestRows.find(({ id }) => id === pickId) ??
-      (await prisma.post.findFirst({
-        where: { ...where, id: pickId },
-        select: storySelect,
-      })))
-    : null;
-  const newsroomPick =
-    newsroomRow && storyFromRow(newsroomRow, coverPhotos || {});
-  const lead = cursor ? null : (newsroomPick ?? latest[0] ?? null);
-  const visibleIds = new Set([
-    ...(lead ? [lead.id] : []),
-    ...latest.map(({ id }) => id),
-  ]);
-  const popular = popularRows.flatMap(({ post, views }) => {
-    const story = storyFromRow(post, coverPhotos || {});
-    return story ? [{ story, views }] : [];
+  const rankedById = new Map(rankedRows.map((row) => [row.id, row]));
+  const ranked = topIds.flatMap((id) => {
+    const row = rankedById.get(id);
+    if (!row) return [];
+    const story = storyFromRow(row, photos || {});
+    return story ? [{ ...story, views: views[id] }] : [];
   });
-  const recommendations = buildHomepageRecommendations<HomepageStory>(
-    popular,
-    visibleIds
-  );
-
+  const fresh = latestRows
+    .map((row) => storyFromRow(row, photos || {}))
+    .filter((story): story is HomepageStory => !!story);
+  const gridStories = cursor
+    ? []
+    : [
+        ...ranked,
+        ...fresh.filter((story) => !ranked.some((top) => top.id === story.id)),
+      ].slice(0, 6);
+  const gridIds = new Set(gridStories.map((story) => story.id));
+  const remaining = fresh.filter((story) => !gridIds.has(story.id));
+  const latest = remaining.slice(0, latestPageSize);
   return {
-    lead,
-    leadIsPick: !!newsroomPick,
-    latest: latest.filter(({ id }) => id !== lead?.id),
-    recommendations,
+    gridStories,
+    gridIsRanked: ranked.length === 6,
+    latest,
     nextCursor:
-      latestRows.length > latestPageSize
-        ? latestRows[latestPageSize - 1].id
-        : null,
+      remaining.length > latestPageSize ? (latest.at(-1)?.id ?? null) : null,
   };
 }
 

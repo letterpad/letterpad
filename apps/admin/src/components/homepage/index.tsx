@@ -7,112 +7,78 @@ import { options } from "@/pages/api/auth/[...nextauth]";
 
 import { getHomepageStories, HomepageStory } from "./data";
 import { EditorialFrame, EditorialIntro } from "./frame";
-import type { HomepageRecommendations } from "./recommendations";
 import { EditorialStoryRow, StoryDescription, StoryMeta } from "./story";
 import { StoryCover } from "./story-cover";
 import { HomepageStoryLink, HomepageView } from "./story-link";
 import { EditorialTopicNav } from "./topics";
 
-function LeadStory({
-  story,
-  isPick,
+function WeeklyStories({
+  stories,
+  ranked,
   canModerate,
 }: {
-  story: HomepageStory;
-  isPick: boolean;
+  stories: HomepageStory[];
+  ranked: boolean;
   canModerate: boolean;
 }) {
+  if (!stories.length) return null;
   return (
-    <section className="editorial-lead" aria-labelledby="editorial-lead-label">
-      <h2 id="editorial-lead-label">
-        {isPick ? "Editor’s pick" : "Latest story"}
+    <section className="editorial-weekly" aria-labelledby="weekly-stories">
+      <h2 id="weekly-stories">
+        {ranked ? "Most viewed this week" : "Discover stories"}
       </h2>
-      <article>
-        <StoryCover
-          storyId={story.id}
-          storyUrl={story.url}
-          title={story.title}
-          src={story.cover}
-          images={story.images}
-          photo={story.photo}
-          placement="lead"
-        />
-        <HomepageStoryLink
-          href={story.url}
-          prefetch={false}
-          className="editorial-lead-link"
-          placement="lead"
-        >
-          <h3>{story.title}</h3>
-        </HomepageStoryLink>
-        <StoryDescription story={story} />
-        <StoryMeta story={story} canModerate={canModerate} />
-      </article>
+      {ranked && (
+        <p className="editorial-weekly-note">
+          The most-viewed stories from the past seven days.
+        </p>
+      )}
+      <div className="editorial-weekly-grid">
+        {stories.map((story) => (
+          <article key={story.id}>
+            <HomepageStoryLink
+              href={story.url}
+              prefetch={false}
+              placement="lead"
+              className="editorial-weekly-link"
+            >
+              <StoryCover
+                storyId={story.id}
+                title={story.title}
+                src={story.cover}
+                images={story.images}
+                photo={story.photo}
+                placement="grid"
+              />
+              <h3>{story.title}</h3>
+            </HomepageStoryLink>
+            <StoryDescription story={story} />
+            <StoryMeta story={story} canModerate={canModerate} />
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
 
-function ReaderDiscovery({
-  recommendations,
-}: {
-  recommendations: HomepageRecommendations<HomepageStory>;
-}) {
-  const popular = recommendations.kind === "popular";
-
+function ReaderDiscovery() {
   return (
     <section
       className="editorial-discovery"
       aria-labelledby="editorial-discovery-label"
     >
-      <h2 id="editorial-discovery-label">
-        {popular ? "Popular with readers" : "Explore a topic"}
-      </h2>
+      <h2 id="editorial-discovery-label">Explore a topic</h2>
       <p className="editorial-discovery-note">
-        {popular
-          ? "Substantive posts with the most engaged visits over the last two weeks."
-          : "Find more independent writing by topic."}
+        Find more independent writing by topic.
       </p>
-      {recommendations.stories.length ? (
-        <ul>
-          {recommendations.stories.map((story) => (
-            <li key={story.id}>
-              <div>
-                <h3>
-                  <HomepageStoryLink
-                    href={story.url}
-                    prefetch={false}
-                    placement="recommendation"
-                  >
-                    {story.title}
-                  </HomepageStoryLink>
-                </h3>
-                <StoryDescription story={story} />
-                <StoryMeta story={story} />
-              </div>
-              <StoryCover
-                storyId={story.id}
-                storyUrl={story.url}
-                title={story.title}
-                description={story.description}
-                src={story.cover}
-                photo={story.photo}
-                images={story.images}
-                placement="popular"
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Link className="editorial-more" href="/topics">
-          Browse topics
-        </Link>
-      )}
+      <Link className="editorial-more" href="/topics">
+        Browse topics
+      </Link>
     </section>
   );
 }
 
 export async function Homepage({ cursor }: { cursor?: string }) {
-  const [{ lead, leadIsPick, recommendations, latest, nextCursor }, session] =
+  const [{ gridStories, gridIsRanked, latest, nextCursor }, session] =
     await Promise.all([
       getHomepageStories(cursor),
       getServerSession(options()),
@@ -131,15 +97,15 @@ export async function Homepage({ cursor }: { cursor?: string }) {
         description="Read stories from writers across Letterpad."
       />
       <EditorialTopicNav />
+      {!cursor && (
+        <WeeklyStories
+          stories={gridStories}
+          ranked={gridIsRanked}
+          canModerate={canModerate}
+        />
+      )}
       <div className="editorial-stories" data-has-rail={!cursor || enableAd}>
         <div className="editorial-main-column">
-          {lead && (
-            <LeadStory
-              story={lead}
-              isPick={leadIsPick}
-              canModerate={canModerate}
-            />
-          )}
           <section
             className="editorial-latest"
             aria-labelledby="latest-stories"
@@ -153,7 +119,7 @@ export async function Homepage({ cursor }: { cursor?: string }) {
                 canModerate={canModerate}
               />
             ))}
-            {!latest.length && !lead && (
+            {!latest.length && !gridStories.length && (
               <p className="editorial-meta">
                 {cursor
                   ? "You’ve reached the end of the latest stories."
@@ -181,7 +147,7 @@ export async function Homepage({ cursor }: { cursor?: string }) {
         </div>
         {(!cursor || enableAd) && (
           <aside className="editorial-rail" aria-label="More from Letterpad">
-            {!cursor && <ReaderDiscovery recommendations={recommendations} />}
+            {!cursor && <ReaderDiscovery />}
             {enableAd && (
               <div className="editorial-ad">
                 <p>Advertisement</p>
