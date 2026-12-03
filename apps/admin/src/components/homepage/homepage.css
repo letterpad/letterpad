@@ -45,7 +45,7 @@ body:has(.editorial-home) {
 }
 
 .editorial-frame {
-  width: min(100% - clamp(2.5rem, 10vw, 10rem), 86rem);
+  width: min(100% - clamp(2.5rem, 10vw, 10rem), 70rem);
   margin-inline: auto;
 }
 
