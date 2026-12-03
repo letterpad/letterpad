@@ -15,7 +15,7 @@ fragment pageFragment on Post {
   sub_title
   reading_time
   featured
-  stats{
+  stats {
     words
     reading_time
     characters
@@ -65,5 +65,11 @@ fragment pageFragment on Post {
     src
     width
     height
+    credit {
+      photographer
+      photographerUrl
+      source
+      sourceUrl
+    }
   }
 }

@@ -15,6 +15,14 @@ type Image {
   src: String
   width: Int
   height: Int
+  credit: ImageCredit
+}
+
+type ImageCredit {
+  photographer: String!
+  photographerUrl: String!
+  source: String!
+  sourceUrl: String!
 }
 
 enum Role {

@@ -46,22 +46,6 @@ function CoverContent({
           onError={() => setIndex(index + 1)}
         />
       </div>
-      {showCredit && (
-        <figcaption className="editorial-cover-credit">
-          Photo:{" "}
-          <a
-            href={photo.photographerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {photo.photographer}
-          </a>{" "}
-          /{" "}
-          <a href={photo.photoUrl} target="_blank" rel="noopener noreferrer">
-            Unsplash
-          </a>
-        </figcaption>
-      )}
     </figure>
   );
 }

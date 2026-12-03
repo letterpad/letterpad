@@ -56,7 +56,7 @@ it("uses the author cover before article images and skips invalid URLs, small im
   ]);
 });
 
-it("tries article images before the selected Unsplash photo and shows credit only for that photo", () => {
+it("tries article images before the selected Unsplash photo without adding credits to homepage cards", () => {
   const { root } = create(
     <StoryCover
       storyId="rice"
@@ -73,12 +73,8 @@ it("tries article images before the selected Unsplash photo and shows credit onl
   );
   act(() => root.findByType("img").props.onError());
   expect(root.findByType("img").props.src).toBe(photo.src);
-  expect(
-    root
-      .findByType("figcaption")
-      .findAllByType("a")
-      .map((link) => link.props.href)
-  ).toEqual([photo.photographerUrl, photo.photoUrl]);
+  expect(root.findAllByType("figcaption")).toHaveLength(0);
+  expect(root.findAllByType("a")).toHaveLength(0);
   act(() => root.findByType("img").props.onError());
   expect(root.findAllByType("img")).toHaveLength(0);
   expect(root.findAllByType("figure")).toHaveLength(0);

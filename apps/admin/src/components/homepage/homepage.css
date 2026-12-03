@@ -263,19 +263,6 @@ body:has(.editorial-home) {
   width: 100%;
 }
 
-.editorial-cover-credit {
-  margin-top: 0.3rem;
-  color: var(--muted);
-  font-size: 0.625rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.editorial-cover-credit a {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
 .editorial-lead h3 {
   margin-top: 0.55rem;
   font-size: clamp(1.9rem, 3.7vw, 3rem);
