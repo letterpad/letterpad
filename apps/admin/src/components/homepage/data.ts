@@ -7,6 +7,7 @@ import { getHomepageReviews } from "@/lib/redis";
 import { getRootUrl } from "@/shared/getRootUrl";
 import { isPostgresDb } from "@/utils/utils";
 
+import { storyImages } from "./cover-content";
 import { formatReadingTime } from "./reading-time";
 import { buildHomepageRecommendations } from "./recommendations";
 
@@ -27,6 +28,7 @@ const storySelect = {
   excerpt: true,
   reading_time: true,
   cover_image: true,
+  html: true,
   publishedAt: true,
 } satisfies Prisma.PostSelect;
 
@@ -75,6 +77,7 @@ function storyFromRow(row: StoryRow) {
     title: row.title,
     url,
     cover: cover ? pageUrl(cover, getRootUrl()) : undefined,
+    images: storyImages(cover || "", row.html, baseUrl),
     description: (row.sub_title || row.excerpt).trim(),
     author: name || username,
     authorId,

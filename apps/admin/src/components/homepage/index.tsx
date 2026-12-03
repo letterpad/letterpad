@@ -34,7 +34,14 @@ function LeadStory({
           className="editorial-lead-link"
           placement="lead"
         >
-          <StoryCover storyId={story.id} src={story.cover} placement="lead" />
+          <StoryCover
+            storyId={story.id}
+            title={story.title}
+            description={story.description}
+            src={story.cover}
+            images={story.images}
+            placement="lead"
+          />
           <h3>{story.title}</h3>
         </HomepageStoryLink>
         {story.description && (
@@ -84,7 +91,10 @@ function ReaderDiscovery({
               </div>
               <StoryCover
                 storyId={story.id}
+                title={story.title}
+                description={story.description}
                 src={story.cover}
+                images={story.images}
                 placement="popular"
               />
             </li>

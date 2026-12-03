@@ -12,6 +12,8 @@ type EditorialStory = {
   title: string;
   url: string;
   cover?: string;
+  images?: string[];
+  description?: string;
   author: string;
   authorId: string;
   authorHref: string;
@@ -83,7 +85,13 @@ export function EditorialStoryRow({
         </h3>
         <StoryMeta story={story} canModerate={canModerate} />
       </div>
-      <StoryCover storyId={story.id} src={story.cover} />
+      <StoryCover
+        storyId={story.id}
+        title={story.title}
+        description={story.description}
+        src={story.cover}
+        images={story.images}
+      />
     </article>
   );
 }

@@ -159,7 +159,7 @@ it("renders the post cover and gives covered and coverless topic cards the same 
   );
 });
 
-it("renders deterministic Letterpad artwork for a coverless story without using the avatar", () => {
+it("renders deterministic story artwork for a coverless story without using the avatar", () => {
   const post = topicPost("coverless", "");
   const first = create(<EditorialTopicStory post={post} />);
   const second = create(<EditorialTopicStory post={post} />);
@@ -169,9 +169,11 @@ it("renders deterministic Letterpad artwork for a coverless story without using 
   expect(firstArt.props["data-palette"]).toEqual(
     secondArt.props["data-palette"]
   );
-  expect(firstArt.findAllByType("span").at(-1)?.children).toEqual([
-    "Letterpad",
-  ]);
+  expect(
+    firstArt.findByProps({ className: "editorial-cover-title" }).children
+  ).toEqual([post.title]);
+  expect(firstArt.findAllByType("svg")).toHaveLength(1);
+  expect(JSON.stringify(first.toJSON())).not.toContain('"Letterpad"');
   expect(firstArt.props["aria-hidden"]).toBe("true");
   expect(first.root.findAllByType("img")).toHaveLength(0);
   expect(JSON.stringify(first.toJSON())).not.toContain(avatarUrl);
@@ -194,7 +196,7 @@ it("keeps the same cover slot and switches to artwork when an image breaks", () 
   expect(root.findByType("img").props.src).toBe(nextUrl);
 });
 
-it("renders actual or branded artwork for homepage lead, latest, and popular cards", async () => {
+it("renders actual or story artwork for homepage lead, latest, and popular cards", async () => {
   stories.mockResolvedValueOnce([
     row("lead", "4", coverUrl),
     row("latest"),
