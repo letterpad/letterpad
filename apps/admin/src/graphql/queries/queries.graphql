@@ -436,6 +436,9 @@ query LetterpadLatestPosts($filters: LetterpadPostsFilters) {
         stats {
           reading_time
         }
+        publication {
+          site_url
+        }
         author {
           ... on Author {
             name
@@ -507,6 +510,9 @@ query LetterpadFeaturedPosts {
         stats {
           reading_time
         }
+        publication {
+          site_url
+        }
         author {
           ... on Author {
             name
@@ -549,6 +555,9 @@ query LetterpadTrendingPosts {
         }
         stats {
           reading_time
+        }
+        publication {
+          site_url
         }
         author {
           ... on Author {

@@ -7,6 +7,10 @@ import { BiCalendar } from "react-icons/bi";
 import { ProfileCard } from "ui/dist/isomorphic.mjs";
 
 import { prisma } from "@/lib/prisma";
+import {
+  getPublicationSiteUrl,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 import { AboutStats } from "@/components/about-stats";
 
@@ -80,17 +84,20 @@ const About = async ({ params }: { params: { username: string } }) => {
     include: {
       setting: true,
       membership: true,
+      owned_publication: true,
     },
   });
 
   if (!author) return notFound();
 
-  const siteUrl = getSiteUrl(author.setting?.site_url!, username);
-
-  const data = await getTagsLinkedWithPosts({
-    id: author.id,
-    status: PostStatusOptions.Published,
-  });
+  const owned = author.owned_publication;
+  const siteUrl = owned ? await getPublicationSiteUrl(prisma, owned) : null;
+  const data = owned
+    ? await getTagsLinkedWithPosts({
+        postScope: { ...publicationResourceWhere(owned), banned: false },
+        status: PostStatusOptions.Published,
+      })
+    : [];
 
   const {
     name,
@@ -202,54 +209,60 @@ const About = async ({ params }: { params: { username: string } }) => {
                 Socials:
               </h3>
               <div className="flex items-center justify-start">
-                <SocialIcons social={getSocialLink(JSON.parse(author.social))} />
+                <SocialIcons
+                  social={getSocialLink(JSON.parse(author.social))}
+                />
               </div>
             </div>
-            <hr className="h-px my-8 bg-gray-200 border-0 dark:bg-gray-700" />
-            <div>
-              <h3 className="block antialiased tracking-normal font-semibold text-inherit text-[1.1rem] py-2">
-                Publishes At:
-              </h3>
-              <div className="flex gap-2 flex-row justify-between items-center">
-                <Link
-                  href={siteUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  prefetch={false}
-                >
-                  <div>
-                    <span className="font-bold text-md">
-                      {setting?.site_title}
-                    </span>
-                    <p className="font-paragraph text-blue-500 underline">
-                      {siteUrl}
-                    </p>
-                  </div>
-                </Link>
-              </div>
-            </div>
-            <hr className="h-px my-8 bg-gray-200 border-0 dark:bg-gray-700" />
-            <div className="max-w-xs">
-              <h3 className="block antialiased tracking-normal font-sans font-semibold text-inherit text-[1.1rem] py-2">
-                Topics I write about:
-              </h3>
-              <div className="flex flex-wrap leading-11 font-paragraph">
-                {data?.map((tag) => {
-                  return (
+            {siteUrl && (
+              <>
+                <hr className="h-px my-8 bg-gray-200 border-0 dark:bg-gray-700" />
+                <div>
+                  <h3 className="block antialiased tracking-normal font-semibold text-inherit text-[1.1rem] py-2">
+                    Publishes At:
+                  </h3>
+                  <div className="flex gap-2 flex-row justify-between items-center">
                     <Link
-                      prefetch={false}
-                      key={tag.id}
+                      href={siteUrl}
                       target="_blank"
-                      href={new URL(`/tag/${tag.name}`, siteUrl).href}
+                      rel="noreferrer"
+                      prefetch={false}
                     >
-                      <span className="py-1.5 px-4 me-2 mb-1 text-sm font-medium text-gray-900 focus:outline-none bg-white rounded-full border border-gray-200 hover:bg-gray-100 hover:text-blue-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-800 dark:hover:text-white dark:hover:bg-gray-700">
-                        {tag.name.replace(TOPIC_PREFIX, "")}
-                      </span>
+                      <div>
+                        <span className="font-bold text-md">
+                          {setting?.site_title}
+                        </span>
+                        <p className="font-paragraph text-blue-500 underline">
+                          {siteUrl}
+                        </p>
+                      </div>
                     </Link>
-                  );
-                })}
-              </div>
-            </div>
+                  </div>
+                </div>
+                <hr className="h-px my-8 bg-gray-200 border-0 dark:bg-gray-700" />
+                <div className="max-w-xs">
+                  <h3 className="block antialiased tracking-normal font-sans font-semibold text-inherit text-[1.1rem] py-2">
+                    Topics I write about:
+                  </h3>
+                  <div className="flex flex-wrap leading-11 font-paragraph">
+                    {data?.map((tag) => {
+                      return (
+                        <Link
+                          prefetch={false}
+                          key={tag.id}
+                          target="_blank"
+                          href={new URL(`/tag/${tag.name}`, siteUrl).href}
+                        >
+                          <span className="py-1.5 px-4 me-2 mb-1 text-sm font-medium text-gray-900 focus:outline-none bg-white rounded-full border border-gray-200 hover:bg-gray-100 hover:text-blue-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-800 dark:hover:text-white dark:hover:bg-gray-700">
+                            {tag.name.replace(TOPIC_PREFIX, "")}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -258,13 +271,3 @@ const About = async ({ params }: { params: { username: string } }) => {
 };
 
 export default About;
-
-const getSiteUrl = (site_url: string, username: string) => {
-  try {
-    new URL(site_url);
-    return site_url;
-  } catch (e) {
-    //
-  }
-  return "https://" + username + "." + new URL(getRootUrl()).hostname;
-};

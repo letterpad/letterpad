@@ -133,7 +133,10 @@ type PostRow = Extract<
 
 export const RenderCard: FC<{ post: PostRow }> = ({ post }) => {
   const author = isAuthor(post.author) ? post.author : null;
-  const link = new URL(post.slug ?? "", author?.site_url).toString();
+  const link = new URL(
+    post.slug ?? "",
+    post.publication?.site_url || author?.site_url || getRootUrl()
+  ).toString();
   const tag = isTagsNode(post.tags)
     ? post.tags.rows.find((tag) => tag.name.startsWith(TOPIC_PREFIX))
     : null;
