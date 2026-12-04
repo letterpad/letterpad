@@ -45,6 +45,9 @@ export default function Composer(props: ComposerProps) {
   const [wordCount, setWordCount] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeCommand, setActiveCommand] = useState(0);
+  const insertMenuRef = useRef<HTMLDivElement>(null);
   const [insertTop, setInsertTop] = useState(0);
   const [hasSelection, setHasSelection] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -93,7 +96,7 @@ export default function Composer(props: ComposerProps) {
         element: menuElement,
         pluginKey,
         options: { strategy: "fixed", shift: { padding: 8 } },
-      })
+      }),
     );
     return () => {
       if (!editor.isDestroyed) editor.unregisterPlugin(pluginKey);
@@ -108,11 +111,14 @@ export default function Composer(props: ComposerProps) {
       const { $from } = selection;
       const block = $from.depth ? editor.view.nodeDOM($from.before()) : null;
       const anchor =
-        block instanceof HTMLElement ? block : editor.view.dom.firstElementChild;
+        block instanceof HTMLElement
+          ? block
+          : editor.view.dom.firstElementChild;
       setHasSelection(!selection.empty);
       if (anchor) {
         setInsertTop(
-          anchor.getBoundingClientRect().top - surface.getBoundingClientRect().top
+          anchor.getBoundingClientRect().top -
+            surface.getBoundingClientRect().top,
         );
       }
     };
@@ -136,13 +142,47 @@ export default function Composer(props: ComposerProps) {
           type: "captionedImage",
           attrs: image,
           content: credit ? photoCredit(credit) : [],
-        }))
+        })),
       )
       .run();
     onImagesInserted?.();
   }, [editor, selectedImages, onImagesInserted]);
 
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !insertMenuRef.current?.contains(event.target) &&
+        !(event.target instanceof Element && event.target.closest(".lp-insert"))
+      ) {
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [expanded]);
+
+  useEffect(() => {
+    const menu = insertMenuRef.current;
+    const results = menu?.querySelector(".lp-menu-results");
+    const active = menu?.querySelector('[data-active="true"]');
+    if (!results || !active) return;
+
+    const viewport = results.getBoundingClientRect();
+    const row = active.getBoundingClientRect();
+    if (row.top < viewport.top) results.scrollTop += row.top - viewport.top;
+    if (row.bottom > viewport.bottom)
+      results.scrollTop += row.bottom - viewport.bottom;
+  }, [activeCommand, expanded, query]);
+
   if (!editor) return null;
+  const openInsert = () => {
+    setQuery("");
+    setActiveCommand(0);
+    setError("");
+    setExpanded(true);
+  };
   const open = (action: Dialog) => {
     setExpanded(false);
     setError("");
@@ -273,7 +313,7 @@ export default function Composer(props: ComposerProps) {
       try {
         const response = await onGenerate(
           selection ? `${value}\n\n${selection}` : value,
-          controller.signal
+          controller.signal,
         );
         if (controller.signal.aborted || editor.isDestroyed) return;
         if (editor.state.doc !== snapshot)
@@ -297,7 +337,7 @@ export default function Composer(props: ComposerProps) {
           setError(
             reason instanceof Error
               ? reason.message
-              : "The writing action failed."
+              : "The writing action failed.",
           );
         return;
       } finally {
@@ -364,6 +404,91 @@ export default function Composer(props: ComposerProps) {
     setDialog(null);
   }
 
+  const commands = [
+    {
+      group: "Text",
+      title: "Heading",
+      symbol: "H",
+      run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
+    },
+    {
+      group: "Text",
+      title: "Bulleted list",
+      symbol: "≡",
+      run: () => editor.chain().focus().toggleBulletList().run(),
+    },
+    {
+      group: "Text",
+      title: "Numbered list",
+      symbol: "1.",
+      run: () => editor.chain().focus().toggleOrderedList().run(),
+    },
+    {
+      group: "Text",
+      title: "Quote",
+      symbol: "❝",
+      run: () => editor.chain().focus().toggleBlockquote().run(),
+    },
+    {
+      group: "Text",
+      title: "Divider",
+      symbol: "—",
+      run: () => editor.chain().focus().setHorizontalRule().run(),
+    },
+    {
+      group: "Media",
+      title: onMediaBrowse ? "Image" : "Image by URL",
+      symbol: "▧",
+      detail: onMediaBrowse ? "Upload or choose from Unsplash" : undefined,
+      run: () => (onMediaBrowse ? onMediaBrowse() : open("Image URL")),
+    },
+    {
+      group: "Media",
+      title: "YouTube",
+      symbol: "▷",
+      run: () => open("YouTube URL"),
+    },
+    {
+      group: "Advanced",
+      title: "Code block",
+      symbol: "</>",
+      run: () => editor.chain().focus().toggleCodeBlock().run(),
+    },
+    {
+      group: "Advanced",
+      title: "LaTeX formula",
+      symbol: "∑",
+      run: () => open("LaTeX"),
+    },
+    {
+      group: "Advanced",
+      title: "Table of contents",
+      symbol: "☷",
+      run: () =>
+        props.onContentsUnavailable
+          ? props.onContentsUnavailable()
+          : insertContents(),
+    },
+    ...(onGenerate
+      ? [
+          {
+            group: "Advanced",
+            title: "Writing assistant",
+            symbol: "✦",
+            run: () => open("Writing assistant"),
+          },
+        ]
+      : []),
+  ].filter(({ group, title, detail }) =>
+    `${group} ${title} ${detail ?? ""}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const runCommand = (command: (typeof commands)[number]) => {
+    setExpanded(false);
+    command.run();
+  };
+
   return (
     <section
       className="lp-composer"
@@ -379,8 +504,7 @@ export default function Composer(props: ComposerProps) {
           editor.state.selection.$from.parent.content.size === 0
         ) {
           event.preventDefault();
-          setError("");
-          setExpanded(true);
+          openInsert();
         }
       }}
     >
@@ -460,104 +584,94 @@ export default function Composer(props: ComposerProps) {
             style={{ top: insertTop }}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              if (expanded) editor.commands.focus();
-              setExpanded(!expanded);
-              setError("");
+              if (expanded) {
+                setExpanded(false);
+                editor.commands.focus();
+              } else {
+                openInsert();
+              }
             }}
           >
-            +
+            <span aria-hidden="true" />
           </button>
         )}
-      {expanded && (
-        <div
-          className="lp-menu"
-          id="lp-insert-menu"
-          style={{ top: insertTop + 36 }}
-          role="group"
-          aria-label="Insert content"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setExpanded(false);
-              editor.commands.focus();
-            }
-          }}
-        >
-          <button autoFocus type="button" onClick={() => {
-            editor.chain().focus().toggleHeading({ level: 2 }).run();
-            setExpanded(false);
-          }}>Heading</button>
-          <button type="button" onClick={() => {
-            editor.chain().focus().toggleBulletList().run();
-            setExpanded(false);
-          }}>Bulleted list</button>
-          <button type="button" onClick={() => {
-            editor.chain().focus().toggleBlockquote().run();
-            setExpanded(false);
-          }}>Quote</button>
-          {onMediaBrowse && (
-            <button
-              type="button"
-              onClick={() => {
+        {expanded && (
+          <div
+            className="lp-menu"
+            id="lp-insert-menu"
+            ref={insertMenuRef}
+            style={{ top: insertTop + 36 }}
+            role="group"
+            aria-label="Insert content"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
                 setExpanded(false);
-                onMediaBrowse();
-              }}
-            >
-              Media library
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => open("Image URL")}
-          >
-            Image by URL
-          </button>
-          <button type="button" onClick={() => open("YouTube URL")}>
-            YouTube
-          </button>
-          <button type="button" onClick={() => open("LaTeX")}>
-            LaTeX formula
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              editor.chain().focus().toggleCodeBlock().run();
-              setExpanded(false);
+                editor.commands.focus();
+              }
+              if (event.target instanceof HTMLInputElement && commands.length) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  const direction = event.key === "ArrowDown" ? 1 : -1;
+                  setActiveCommand(
+                    (index) =>
+                      (index + direction + commands.length) % commands.length,
+                  );
+                }
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  runCommand(commands[activeCommand]);
+                }
+              }
             }}
           >
-            Code block
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              editor.chain().focus().toggleOrderedList().run();
-              setExpanded(false);
-            }}
-          >
-            Numbered list
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              editor.chain().focus().setHorizontalRule().run();
-              setExpanded(false);
-            }}
-          >
-            Divider
-          </button>
-          <button
-            type="button"
-            onClick={props.onContentsUnavailable ?? insertContents}
-          >
-            Table of contents
-          </button>
-          {error && !dialog && <p role="status">{error}</p>}
-          {onGenerate && (
-            <button type="button" onClick={() => open("Writing assistant")}>
-              Writing assistant
-            </button>
-          )}
-        </div>
-      )}
+            <div className="lp-menu-search">
+              <span className="lp-search-icon" aria-hidden="true" />
+              <input
+                autoFocus
+                aria-label="Search blocks"
+                placeholder="Search blocks…"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActiveCommand(0);
+                }}
+              />
+              <kbd aria-hidden="true">Esc</kbd>
+            </div>
+            <div className="lp-menu-results">
+              {commands.map((command, index) => (
+                <div key={command.title}>
+                  {command.group !== commands[index - 1]?.group && (
+                    <div className="lp-menu-label">{command.group}</div>
+                  )}
+                  <button
+                    type="button"
+                    className="lp-command"
+                    data-group={command.group}
+                    data-active={index === activeCommand}
+                    onPointerMove={() => setActiveCommand(index)}
+                    onClick={() => runCommand(command)}
+                  >
+                    <span className="lp-command-icon" aria-hidden="true">
+                      {command.symbol}
+                    </span>
+                    <span className="lp-command-text">
+                      {command.title}
+                      {command.detail && <small>{command.detail}</small>}
+                    </span>
+                  </button>
+                </div>
+              ))}
+              {!commands.length && (
+                <p className="lp-menu-empty" role="status">
+                  No blocks found.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {error && !dialog && <p role="status">{error}</p>}
         <EditorContent editor={editor} />
       </div>
       <div className="lp-stats">

@@ -1,5 +1,4 @@
 import classNames from "classnames";
-import Link from "next/link";
 import { FC, useRef, useState } from "react";
 import { AiOutlineCloudUpload } from "react-icons/ai";
 import { BiLoaderCircle } from "react-icons/bi";
@@ -51,7 +50,7 @@ export const UploadZone: FC<Props> = ({
 
     const fileWithCorrectSize = await Promise.all(fileWithCorrectSizePromise);
     const alertFileSize = fileWithCorrectSize.filter(
-      (file) => file.size > 45000000
+      (file) => file.size > 45000000,
     );
 
     fileWithCorrectSize.forEach((file) => {
@@ -128,24 +127,6 @@ export const UploadZone: FC<Props> = ({
 
             {!uploading && (
               <>
-                <div className="absolute left-1/2 bottom-12 -translate-x-1/2 flex gap-2 text-sm text-opacity-60 justify-center w-full">
-                  Use
-                  <Link
-                    href=""
-                    onClick={showUnsplash}
-                    className="text-blue-500"
-                  >
-                    Unsplash
-                  </Link>
-                  or browse
-                  <Link
-                    href="#"
-                    onClick={showLocalMedia}
-                    className="text-blue-500"
-                  >
-                    local media
-                  </Link>
-                </div>
                 <div className="flex flex-col items-center justify-center pt-5 pb-6">
                   <AiOutlineCloudUpload size={32} />
                   <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">
@@ -168,6 +149,26 @@ export const UploadZone: FC<Props> = ({
               </>
             )}
           </label>
+          {!uploading && (
+            <div className="absolute bottom-12 left-1/2 flex w-max max-w-full -translate-x-1/2 items-center gap-2 text-sm">
+              Use
+              <button
+                type="button"
+                onClick={showUnsplash}
+                className="text-blue-500"
+              >
+                Unsplash
+              </button>
+              or browse
+              <button
+                type="button"
+                onClick={showLocalMedia}
+                className="text-blue-500"
+              >
+                local media
+              </button>
+            </div>
+          )}
         </div>
       </DropZone>
       <CropModal
@@ -216,7 +217,7 @@ function getFileFromCrop({ crop, image, fileName }: CropProps) {
         0,
         0,
         crop.width * scaleX,
-        crop.height * scaleY
+        crop.height * scaleY,
       );
     }
 
@@ -228,7 +229,7 @@ function getFileFromCrop({ crop, image, fileName }: CropProps) {
 
       const buffer = Buffer.from(
         base64Image.replace(/^data:image\/\w+;base64,/, ""),
-        "base64"
+        "base64",
       );
       const file = new File([buffer], fileName, { type: fileType });
       return file;
