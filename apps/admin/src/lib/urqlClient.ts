@@ -4,6 +4,7 @@ import { cacheExchange } from "@urql/exchange-graphcache";
 import schema from "letterpad-graphql/graphql.schema.json";
 
 import { getApiUrl } from "@/shared/getRootUrl";
+import { requiresSignIn } from "./requiresSignIn";
 
 let _client: Client | null = null;
 export const cache = cacheExchange({
@@ -45,11 +46,7 @@ const makeClient = () => {
       cache,
       mapExchange({
         onResult(result) {
-          const isAuthorized =
-            result?.data?.[Object.keys(result?.data)[0]]?.__typename !==
-            "UnAuthorized";
-
-          if (!isAuthorized && typeof window !== "undefined") {
+          if (requiresSignIn(result.data) && typeof window !== "undefined") {
             window.location.replace(
               `/login?callbackUrl=${window.location.href}`
             );
