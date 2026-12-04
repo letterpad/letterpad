@@ -1,43 +1,56 @@
 # Publications implementation handoff
 
-Progress page: [Publications implementation](https://chatgpt.com/space/page_dc4728197ee08191a7fa97138d8e7d92)
+Reviewed 5 December 2026. [Progress tracker](https://chatgpt.com/space/page_dc4728197ee08191a7fa97138d8e7d92) · [Draft PR 807](https://github.com/letterpad/letterpad/pull/807).
 
-## Workspace
+## Workspace and deployment
 
-- Repository: `/home/abhishek.saha/letterpad-publications`
-- Branch: `dev/publications`
-- Starting commit after synchronization: `322c25b5` (`fix: restore post previews on the Node deployment (#806)`)
-- Do not commit from this workspace unless the coordinating agent explicitly asks.
-- Do not build or deploy on the Pi. Use the isolated preview workflow/environment with SQLite.
+- Repository: `/home/abhishek.saha/letterpad-publications`, branch `dev/publications`, based on master `322c25b5`.
+- Both preview applications run image commit `6a7f880f832b9ca3c0e074dc2d111a6cf648f3c8`.
+- [Remote validation and ARM64 builds passed](https://github.com/letterpad/letterpad/actions/runs/47432450567). Build applications only in GitHub Actions; the Pi runs the resulting preview images.
+- Production is unchanged. PR remains a draft. Do not merge or promote without the user's review.
+- Admin: https://hostel-ann-developed-initial.trycloudflare.com/preview-demo
+- Public site: https://vehicle-berry-thu-stopped.trycloudflare.com
+- Demo email inbox: https://hostel-ann-developed-initial.trycloudflare.com/demo-inbox/
+- Temporary Cloudflare tunnel addresses can change if the tunnel containers are recreated.
 
-The checkout is shared by concurrent workstreams. Read `git status --short` before editing, preserve other agents' changes, and coordinate before modifying files outside your assigned scope.
+## Trying the preview
 
-## Current observed progress
+Use `owner@example.test`, `writer@example.test`, or `reader@example.test`. Sign-in uses email links: after “Check email,” open the demo inbox and follow the newest link for that address. No message goes to a real mailbox. Only fictional `@example.test` accounts may sign in to this preview.
 
-These are working-tree observations, not completed milestones:
+The owner and writer belong to **The Demo Review**. The reader has no publication. Two published stories demonstrate distinct owner/writer bylines. The preview-only client query `?publication=<id>` selects another publication and persists an HttpOnly selection cookie; production ignores this override.
 
-- SQLite, PostgreSQL and MySQL Prisma schema edits and dated migration directories are present. They have not been validated or applied in this handoff.
-- Admin publication and invitation pages/API routes are present as working-tree changes. End-to-end behavior and authorization have not been verified here.
-- A preview workflow and compose/Caddy configuration are present. The workflow has not been run; no Pi build or deployment has been performed.
-- The client/SDK work adds a typed `getPublication()` query, returns publication separately from `me` and `settings`, uses publication site URLs for post canonical/Open Graph links, uses the post's author for article metadata, and passes optional publication props to shared navigation/footer components. Navbar branding continues to use settings; its missing-description fallback now prefers publication name. Footer links to the publication when available and retains the author-profile fallback for older responses.
-- Two Node regression tests for canonical URL normalization/fallback pass. No client build, typecheck, schema generation, backend test suite, provider migration validation, or preview smoke test has been run.
-- Feed and sitemap publication routing depend on backend implementation and still require verification. Do not report those flows as complete.
+## Implemented
 
-## Agreed API target (confirm against schema before integration)
+- Additive publication, owner/writer membership, invitation models and provider migrations; repeatable legacy backfill while retaining legacy columns and author bylines.
+- Shared publication context, scoped GraphQL/REST, owner/writer permissions, scoped uploads, subscribers, analytics, scheduled publishing and MCP paths.
+- Create-publication/reader onboarding, publication list/switching, owner team management and invitation acceptance.
+- Invitations require verified matching email, expire after seven days, become unusable after acceptance and are invalidated on resend.
+- Signed draft previews recheck membership; public draft IDs are denied. Removed writers lose private/write access while retained published posts keep their bylines.
+- Client/SDK publication identity, site branding, canonical links and correct per-post author attribution.
+- Reader login redirect regression fixed. Invalid explicit publication selectors now fail closed for writes instead of falling back to another permitted publication.
 
-Backend coordination described `Query.publication` from active request context with `Publication { id, name, slug, owner_id, site_url }`, and `Post.publication`. The SDK query currently expects those fields. This is a coordination contract, not evidence that the checked-in GraphQL schema/resolvers are complete. Backend should confirm whether the schema and host/identifier behavior have landed before codegen or integration testing.
+## Verification evidence
 
-## Workstream boundaries
+- Remote checks validate SQLite/MySQL/PostgreSQL Prisma schemas, apply SQLite migrations, and run Node/UI/SQLite integration regressions. Both admin/client images build successfully.
+- All 33 SQLite migrations applied in the isolated runtime. Application recreation preserved preview data.
+- Live Chromium checks passed owner, writer and reader sign-in; registration choice; role-appropriate navigation; owner/writer draft isolation; public draft denial; branded homepage; and both story bylines. Screenshots are in the runtime directory.
+- Live API checks passed new-account registration without an automatic site, invitation resend/one-time acceptance, writer team/page/settings/other-publication restrictions, valid writer creation, owner edits retaining authorship, publishing, signed preview, immediate removal enforcement and retained published content.
+- Feed and sitemap contain both fictional published posts with the client host and correct paths; feed authors differ correctly. Both preview origins send `X-Robots-Tag: noindex, nofollow`.
+- Browser checks captured no uncaught page errors. Google Tag Manager requests failed with SSL errors in this environment; the client favicon returned 404. Core acceptance checks passed despite these asset errors.
 
-- **Backend:** Prisma/provider migrations; active-publication context; GraphQL schema/resolvers; publication-scoped posts, feed and sitemap; auth/authorization checks.
-- **Admin:** publication and team management, invitation acceptance, current-publication selection, and post preview/action scoping.
-- **Client/SDK:** preserve `me` as account/writer identity; expose publication separately; keep all theme props backward compatible; use settings/publication for branding and canonical links; use each post's author for bylines.
-- **Preview owner:** isolated SQLite preview workflow, image build, and smoke evidence. Preview must not share production database, uploads, credentials or email delivery. Keep work off the Pi.
+## Runtime operations
 
-## Remaining verification
+Compose is `integrations/publications-preview/compose.yaml`, project `letterpad-publications-preview`. Runtime files are under `/home/abhishek.saha/letterpad-publications-runtime`. `preview.env` contains secrets and image refs: never print or commit it. The SQLite database, uploads and Mailpit use dedicated persistent volumes and no production credentials. Caddy exposes the local inbox under `/demo-inbox/`. The temporary publication diagnostic response header has been removed.
 
-1. Confirm the GraphQL schema/resolvers match the agreed API and regenerate SDK types only in the isolated local dependency setup.
-2. Validate migrations for all three database providers and the existing-data upgrade path.
-3. Run focused backend/admin/client checks, including tests where available; record exact commands and results on the progress page.
-4. Exercise different publication owner and post writer identities through site branding, bylines, canonical URLs, feed and sitemap.
-5. Run the isolated SQLite preview workflow and record the URL and smoke-test evidence. Until then, preview remains unverified.
+`browser-smoke.cjs` and `api-smoke.cjs` in the runtime directory use installed Playwright with `/usr/bin/chromium`. Required environment: `ADMIN_URL`, `CLIENT_URL`, `OWNER_EMAIL`, `WRITER_EMAIL`, `READER_EMAIL`. For seeded client assertions also set `PUBLICATION_TITLE='The Demo Review'`, `WELCOME_STORY_TITLE='A publication with more than one voice'`, `WRITER_STORY_TITLE='A story from the invited writer'`, `OWNER_BYLINE_NAME='Demo Publisher'`, `WRITER_BYLINE_NAME='Demo Writer'`. Run the full API script without `SMOKE_DRAFT_ONLY`. Tests use additional fictional accounts and temporary publications; they do not touch production.
+
+## Remaining before production approval
+
+1. Execute actual PostgreSQL and MySQL migrations and legacy backfill rehearsals on disposable databases; schema validation and SQLite evidence alone do not prove provider compatibility.
+2. Rehearse the confirmed production database upgrade and recovery, preserving team writes and representative URLs. Do not point reset/seed integration scripts at production.
+3. Exercise Google/GitHub authentication and invitation callbacks with properly configured preview OAuth providers; email login is the live verified method.
+4. Complete broader jobs, subscriber delivery, MCP-session, publication-switch/cache and theme compatibility acceptance against the deployment configuration. Focused regression tests are present, but not every external integration was exercised live.
+5. Resolve/review existing full-project typecheck diagnostics; do not describe the repository-wide typecheck as clean.
+6. User reviews the demo and migration evidence before any production change.
+
+P5 discovery/publication pages and P6 theme-wide redesign/legacy cleanup remain deferred. Ownership transfer, custom roles, approval workflows and per-seat billing are outside the MVP.
