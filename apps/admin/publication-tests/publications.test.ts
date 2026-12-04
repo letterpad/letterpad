@@ -1,13 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PrismaClient } from "@prisma/client";
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
+import { deleteMedia } from "../src/graphql/services/media/deleteMedia";
 import {
   acceptPublicationInvite,
   createPublication,
@@ -321,3 +323,177 @@ test("isolates posts and site pages across publications and byline roles", async
       .author_id
   ).toBe("writer");
 });
+
+test("prevents a writer from deleting uploads used by retained posts in the same publication", async () => {
+  await prisma.publicationMember.create({
+    data: {
+      publication_id: publicationId,
+      author_id: "writer",
+      role: "writer",
+    },
+  });
+  const owner = (await getPublicationAccess(prisma, "owner", publicationId))!;
+  const writer = (await getPublicationAccess(prisma, "writer", publicationId))!;
+  const actor = (id: string, publicationAccess: typeof writer) =>
+    ({ prisma, session: { user: { id } }, publicationAccess }) as Parameters<
+      typeof deleteMedia
+    >[1];
+  const upload = (url: string, authorId = "writer") =>
+    prisma.upload.create({
+      data: {
+        url,
+        name: url,
+        width: 100,
+        height: 100,
+        author_id: authorId,
+        publication_id: publicationId,
+      },
+    });
+
+  for (const field of ["cover_image", "html", "html_draft", "page_data"]) {
+    const referenced = await upload(`/uploads/${field}.jpg`);
+    const url = "https://letterpad.app" + referenced.url;
+    await prisma.post.create({
+      data: {
+        author_id: "owner",
+        publication_id: publicationId,
+        type: "page",
+        status: "trashed",
+        html: "",
+        page_data: "{}",
+        [field]: url,
+      },
+    });
+    expect(
+      await deleteMedia({ ids: [referenced.id] }, actor("writer", writer))
+    ).toMatchObject({
+      __typename: "UnAuthorized",
+    });
+    expect(
+      await prisma.upload.findUnique({ where: { id: referenced.id } })
+    ).not.toBeNull();
+    expect(
+      await deleteMedia({ ids: [referenced.id] }, actor("owner", owner))
+    ).toMatchObject({ ok: true });
+    expect(
+      await prisma.upload.findUnique({ where: { id: referenced.id } })
+    ).toBeNull();
+  }
+
+  const otherPublication = await upload("/uploads/other-publication.jpg");
+  await prisma.post.create({
+    data: {
+      author_id: "outsider",
+      publication_id: anotherPublicationId,
+      html: otherPublication.url,
+      page_data: "{}",
+    },
+  });
+  const otherOwner = await upload("/uploads/owner.jpg", "owner");
+  expect(
+    await deleteMedia(
+      { ids: [otherPublication.id, otherOwner.id] },
+      actor("writer", writer)
+    )
+  ).toMatchObject({ ok: true });
+  expect(
+    await prisma.upload.findUnique({ where: { id: otherPublication.id } })
+  ).toBeNull();
+  expect(
+    await prisma.upload.findUnique({ where: { id: otherOwner.id } })
+  ).not.toBeNull();
+});
+
+test("backfills existing sites and safely replays their resource links", () => {
+  const legacyDatabase = join(directory, "legacy.db");
+  const database = new Database(legacyDatabase);
+  const migrationRoot = join(admin, "prisma/sqlite/migrations");
+  const migrations = readdirSync(migrationRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(migrationRoot, entry.name, "migration.sql"))
+    .sort();
+  const apply = (path: string) => database.exec(readFileSync(path, "utf8"));
+
+  try {
+    migrations.slice(0, -1).forEach(apply);
+    database.exec(`
+      INSERT INTO "Author" (id, name, username, email, password, bio, occupation, company_name, avatar, role_id)
+        VALUES ('legacy-owner', 'Original Author', 'old-blog', 'old@example.com', '', '', '', '', '', 1);
+      INSERT INTO "Setting" (id, author_id, site_title, site_tagline, site_email, site_url, site_footer,
+        site_description, cloudinary_key, cloudinary_name, cloudinary_secret, css, theme, client_token,
+        intro_dismissed, menu)
+        VALUES ('old-setting', 'legacy-owner', 'Established Site', '', '', 'https://custom.example', '',
+          '', '', '', '', '', 'minimal', '', 1, '[{"label":"Home"}]');
+      INSERT INTO "Domain" (author_id, name, mapped, ssl) VALUES ('legacy-owner', 'custom.example', 1, 1);
+      INSERT INTO "Post" (id, author_id, slug, html, status) VALUES ('old-post', 'legacy-owner', 'old-story', 'Article', 'published');
+      INSERT INTO "Subscriber" (author_id, email, verified) VALUES ('legacy-owner', 'reader@example.com', 1);
+      INSERT INTO "Upload" (author_id, name, url, width, height)
+        VALUES ('legacy-owner', 'old.jpg', '/uploads/old.jpg', 100, 100);
+    `);
+
+    apply(migrations[migrations.length - 1]);
+    expect(
+      database.query('SELECT id, name, slug, owner_id FROM "Publication"').all()
+    ).toEqual([
+      {
+        id: "legacy-owner",
+        name: "Established Site",
+        slug: "old-blog",
+        owner_id: "legacy-owner",
+      },
+    ]);
+    expect(
+      database
+        .query(
+          'SELECT publication_id, author_id, role FROM "PublicationMember"'
+        )
+        .all()
+    ).toEqual([
+      {
+        publication_id: "legacy-owner",
+        author_id: "legacy-owner",
+        role: "owner",
+      },
+    ]);
+    const resources = [
+      { table: "Setting", field: "site_url", value: "https://custom.example" },
+      { table: "Domain", field: "name", value: "custom.example" },
+      { table: "Post", field: "slug", value: "old-story" },
+      { table: "Subscriber", field: "email", value: "reader@example.com" },
+      { table: "Upload", field: "url", value: "/uploads/old.jpg" },
+    ];
+    for (const { table, field, value } of resources) {
+      expect(
+        database
+          .query(`SELECT publication_id, ${field} AS value FROM "${table}"`)
+          .get()
+      ).toEqual({ publication_id: "legacy-owner", value });
+    }
+    expect(database.query('SELECT menu FROM "Setting"').get()).toEqual({
+      menu: '[{"label":"Home"}]',
+    });
+
+    database.exec(`
+      INSERT INTO "Author" (id, email) VALUES ('new-reader', 'new@example.com');
+      UPDATE "Upload" SET publication_id = NULL;
+    `);
+    for (let replay = 0; replay < 2; replay++) {
+      execFileSync(
+        process.execPath,
+        ["run", join(admin, "scripts/backfillPublications.ts")],
+        {
+          cwd: admin,
+          env: { ...process.env, DATABASE_URL: "file:" + legacyDatabase },
+        }
+      );
+    }
+    expect(database.query('SELECT publication_id FROM "Upload"').get()).toEqual(
+      { publication_id: "legacy-owner" }
+    );
+    expect(
+      database.query('SELECT COUNT(*) AS count FROM "Publication"').get()
+    ).toEqual({ count: 1 });
+  } finally {
+    database.close();
+  }
+}, 30_000);

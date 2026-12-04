@@ -29,6 +29,9 @@ jobs:
         with:
           bun-version: '1.0.21'
       - run: bun install --ignore-scripts
+      - name: Generate the shared GraphQL runtime for integration tests
+        working-directory: packages/graphql
+        run: bun run build
       - name: Validate schemas and rehearse SQLite migrations
         run: |
           ./node_modules/.bin/prisma validate --schema apps/admin/prisma/sqlite/schema.prisma

@@ -27,7 +27,10 @@ export default async function uploadApi(
   req: NextApiRequestWithFormData,
   res: NextApiResponse
 ) {
-  if (req.method !== "POST") return res.status(405).end();
+  if (req.method !== "POST" && req.method !== "PUT") {
+    res.setHeader("Allow", "POST, PUT");
+    return res.status(405).end();
+  }
   const session = await getServerSession(req, res, options());
   const authorId = session?.user?.id;
   if (!authorId) return res.status(401).send("Unauthorized");
