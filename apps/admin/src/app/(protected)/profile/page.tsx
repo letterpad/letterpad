@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { PageHeader } from "ui/dist/isomorphic.mjs";
 
 import { Content } from "@/components/client-wrapper";
+import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header";
 
 import { Feature } from "./_feature/feature";
 
