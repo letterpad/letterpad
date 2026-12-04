@@ -1,72 +1,82 @@
 body:has(.admin-workspace, .admin-editor) {
-  --workspace-paper: #f7f6f3;
-  --workspace-panel: #efede9;
-  --workspace-card: #fcfbf9;
-  --workspace-ink: #2b2927;
-  --workspace-muted: #605b55;
-  --workspace-line: #dad6d0;
-  --workspace-active: #e8e4de;
-  --workspace-placeholder: #726c64;
+  --workspace-paper: #ffffff;
+  --workspace-panel: #f9fafb;
+  --workspace-card: #ffffff;
+  --workspace-ink: #111827;
+  --workspace-muted: #6b7280;
+  --workspace-line: #e5e7eb;
+  --workspace-active: #eef2ff;
+  --workspace-accent: #4f46e5;
+  --workspace-placeholder: #6b7280;
   --workspace-published: #445b4b;
   --workspace-published-bg: #e9ede7;
   --workspace-draft: #775520;
   --workspace-draft-bg: #f6ebd6;
   --workspace-trash: #8b403e;
   --workspace-trash-bg: #f7e5e0;
-  --background: 45 20% 96%;
-  --foreground: 30 5% 16%;
-  --card: 40 33% 98%;
+  --background: 0 0% 100%;
+  --foreground: 221 39% 11%;
+  --card: 0 0% 100%;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: 30 6% 19%;
-  --primary-foreground: 40 30% 98%;
-  --secondary: 40 16% 93%;
+  --primary: 243 75% 59%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 20% 98%;
   --secondary-foreground: var(--foreground);
   --muted: var(--secondary);
-  --muted-foreground: 33 6% 35%;
-  --accent: 36 18% 89%;
-  --accent-foreground: var(--primary);
-  --border: 36 12% 84%;
-  --input: 33 7% 63%;
-  --ring: 32 9% 40%;
-  --content-bg: 247, 246, 243;
-  --section-bg: 239, 237, 233;
-  --color-border: 218, 214, 208;
-  --color: 43, 41, 39;
+  --muted-foreground: 220 9% 46%;
+  --accent: 226 100% 97%;
+  --accent-foreground: var(--foreground);
+  --border: 220 13% 91%;
+  --input: 216 12% 84%;
+  --ring: 243 75% 59%;
+  --content-bg: 255, 255, 255;
+  --section-bg: 249, 250, 251;
+  --color-border: 229, 231, 235;
+  --color: 17, 24, 39;
   background: var(--workspace-paper);
 }
 
 html.dark body:has(.admin-workspace, .admin-editor) {
-  --workspace-paper: #1c1b1a;
-  --workspace-panel: #232220;
-  --workspace-card: #282624;
-  --workspace-ink: #eeebe6;
-  --workspace-muted: #b8b1a8;
-  --workspace-line: #3d3935;
-  --workspace-active: #37332f;
-  --workspace-placeholder: #b3aca3;
+  --workspace-paper: #111827;
+  --workspace-panel: #151e2e;
+  --workspace-card: #1f2937;
+  --workspace-ink: #f3f4f6;
+  --workspace-muted: #9ca3af;
+  --workspace-line: #374151;
+  --workspace-active: #252e4b;
+  --workspace-accent: #a5b4fc;
+  --workspace-placeholder: #9ca3af;
   --workspace-published: #b9c8b9;
   --workspace-published-bg: #2d3730;
   --workspace-draft: #e3bf85;
   --workspace-draft-bg: #3a3021;
   --workspace-trash: #f1aeab;
   --workspace-trash-bg: #402929;
-  --background: 30 4% 11%;
-  --foreground: 38 19% 92%;
-  --card: 30 5% 15%;
-  --primary: 36 21% 86%;
-  --primary-foreground: 30 7% 12%;
-  --secondary: 35 5% 17%;
-  --muted-foreground: 34 10% 69%;
-  --accent: 30 8% 20%;
-  --border: 30 7% 22%;
-  --input: 30 6% 40%;
-  --ring: 34 13% 64%;
-  --content-bg: 28, 27, 26;
-  --section-bg: 35, 34, 32;
-  --color-border: 61, 57, 53;
-  --color: 238, 235, 230;
+  --background: 221 39% 11%;
+  --foreground: 220 14% 96%;
+  --card: 215 28% 17%;
+  --primary: 243 75% 59%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 37% 13%;
+  --muted-foreground: 218 11% 65%;
+  --accent: 226 34% 22%;
+  --border: 215 19% 27%;
+  --input: 215 19% 35%;
+  --ring: 234 89% 74%;
+  --content-bg: 17, 24, 39;
+  --section-bg: 21, 30, 46;
+  --color-border: 55, 65, 81;
+  --color: 243, 244, 246;
+}
+
+/* Give uncoloured borders a quiet default. Explicit error/status colours keep
+   their utility-class specificity, including in portalled dialogs. */
+:where(body:has(.admin-workspace, .admin-editor)) *,
+:where(body:has(.admin-workspace, .admin-editor)) ::before,
+:where(body:has(.admin-workspace, .admin-editor)) ::after {
+  border-color: var(--workspace-line);
 }
 
 html
@@ -103,7 +113,8 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 }
 
 .admin-workspace {
-  --workspace-gutter: clamp(24px, 4vw, 64px);
+  --font-heading: var(--workspace-sans), system-ui, sans-serif;
+  --workspace-gutter: clamp(24px, 3vw, 48px);
   --workspace-sidebar-width: 232px;
   display: flex;
   height: 100dvh;
@@ -134,7 +145,13 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
   flex-direction: column;
   gap: 5px;
   padding: 29px 24px 25px;
-  border-bottom: 1px solid var(--workspace-line);
+  border-bottom: 0;
+}
+
+.workspace-brand-logo {
+  display: block;
+  width: 144px;
+  height: auto;
 }
 
 .workspace-brand-name {
@@ -200,7 +217,7 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 
 .workspace-nav-link[aria-current="page"] {
   background: var(--workspace-active);
-  color: var(--workspace-ink);
+  color: var(--workspace-accent);
   font-weight: 620;
 }
 
@@ -283,9 +300,9 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 }
 
 .workspace-content {
-  max-width: 1240px;
+  max-width: 1120px;
   margin-inline: auto;
-  padding: 47px var(--workspace-gutter) 32px;
+  padding: 40px var(--workspace-gutter) 32px;
 }
 
 .admin-workspace :focus-visible,
@@ -295,16 +312,16 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 }
 
 .admin-workspace .site-page-header {
-  margin-bottom: 22px;
-  padding-bottom: 25px;
-  border-color: var(--workspace-line);
+  margin-bottom: 28px;
+  padding-bottom: 0;
+  border: 0;
 }
 
 .admin-workspace .site-page-header h1 {
   color: var(--workspace-ink);
   font-family: var(--font-heading);
-  font-size: clamp(36px, 4vw, 54px);
-  font-weight: 600;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 650;
   letter-spacing: -0.045em;
   line-height: 1.16;
 }
@@ -332,14 +349,18 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 .admin-post-list .data-table-results {
   height: auto;
   overflow: visible;
-  border-color: var(--workspace-line);
-  border-radius: 8px;
-  background: var(--workspace-card);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .admin-post-list .data-table-results thead {
   position: static;
   background: var(--workspace-panel);
+}
+
+.admin-post-list .data-table-results tr {
+  border-color: var(--workspace-line);
 }
 
 .admin-post-list th,
@@ -392,7 +413,7 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 .workspace-post-title {
   display: inline-block;
   font-family: var(--font-heading);
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.025em;
@@ -585,23 +606,81 @@ body:has(.admin-workspace, .admin-editor) [role="combobox"][data-placeholder] {
 
 body:has(.admin-workspace, .admin-editor) .workspace-primary-action,
 .workspace-editor-toolbar .dropdown-container > button {
-  background: hsl(var(--primary));
+  border-color: transparent;
+  background: linear-gradient(120deg, #2563eb, #9333ea 65%, #be185d);
   color: hsl(var(--primary-foreground));
 }
 
 body:has(.admin-workspace, .admin-editor) .workspace-primary-action:hover,
 .workspace-editor-toolbar .dropdown-container > button:hover {
-  background: color-mix(
-    in srgb,
-    hsl(var(--primary)),
-    var(--workspace-paper) 14%
-  );
+  background: linear-gradient(120deg, #1d4ed8, #7e22ce 65%, #9d174d);
 }
 
 .admin-post-list .workspace-status-filter {
   border-color: hsl(var(--input));
   background: var(--workspace-card);
   color: var(--workspace-ink);
+}
+
+:is(.admin-workspace, .admin-editor) button[role="combobox"],
+.admin-post-list .workspace-status-filter,
+.workspace-editor-toolbar .dropdown-container > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 12px;
+  line-height: 20px;
+}
+
+:is(.admin-workspace, .admin-editor) button[role="combobox"] {
+  border-color: hsl(var(--input));
+  background: var(--workspace-card);
+  color: var(--workspace-ink);
+  box-shadow: none;
+}
+
+:is(.admin-workspace, .admin-editor) button[role="combobox"] > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.admin-workspace, .admin-editor) button[role="combobox"] > svg:last-child,
+.admin-post-list .workspace-status-filter > svg,
+.workspace-editor-toolbar .dropdown-container > button > svg {
+  display: block;
+  flex: none;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+:is(.admin-workspace, .admin-editor) button[role="combobox"] > svg:last-child,
+.admin-post-list .workspace-status-filter > .workspace-dropdown-caret {
+  margin-inline-start: auto;
+}
+
+:is(.admin-workspace, .admin-editor) select:not([multiple]) {
+  min-height: 40px;
+  appearance: none;
+  padding: 8px 36px 8px 12px;
+  border-color: hsl(var(--input));
+  background-color: var(--workspace-card);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  color: var(--workspace-ink);
+  line-height: 20px;
+}
+
+.dark :is(.admin-workspace, .admin-editor) select:not([multiple]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%239ca3af' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .admin-post-list .workspace-status-filter:hover,
