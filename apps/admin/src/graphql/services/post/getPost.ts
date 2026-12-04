@@ -39,11 +39,14 @@ export const getPost = cache(
     if (previewHash) {
       const postId = previewHash;
       if (postId) {
-        const post = await prisma.post.findFirst({ where: { id: postId } });
+        const post = await prisma.post.findFirst({
+          where: { id: postId, author_id: authorId },
+        });
         if (post) {
+          const preview = mapPostToGraphql(post, callSource);
           return {
-            ...mapPostToGraphql(post, callSource),
-            html: post.html_draft ?? "",
+            ...preview,
+            html: preview.html_draft ?? preview.html ?? "",
             __typename: "Post",
           };
         }

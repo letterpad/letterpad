@@ -1,23 +1,25 @@
-export const runtime = 'edge';
+import { notFound } from 'next/navigation';
 
 import { getPreviewData } from '@/data';
 
 import Creative from '@/layouts/Creative';
 
 import { Post } from '../../../../features/post/post';
-import Custom404 from '../../../not-found';
 
-export default async function Preview({ params, searchParams }) {
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export default async function Preview({ params }) {
   const data = await getPreviewData(params.hash);
   if (!data?.post || !data?.settings || !data?.me) {
-    return <Custom404 />;
+    notFound();
   }
   const { post, settings, me } = data;
 
   if (post.__typename !== 'Post' || settings.__typename !== 'Setting') {
-    return null;
+    notFound();
   }
-  if (post.author?.__typename !== 'Author') return null;
+  if (post.author?.__typename !== 'Author') notFound();
   if (post.page_type === 'zigzag') {
     return (
       <Creative
