@@ -1,5 +1,4 @@
 import { requirePublicationPage } from "@/lib/publication-page";
-"use client";
 
 import React from "react";
 

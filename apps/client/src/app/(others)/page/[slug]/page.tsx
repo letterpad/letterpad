@@ -4,7 +4,7 @@ import { Metadata } from 'next';
 import { lazy } from 'react';
 
 import { getAuthorAndSettingsData, getPostData } from '@/data';
-import { getPublicationPostUrl } from '../../../../lib/utils/url';
+import { getPublicationPostUrl } from '@/lib/utils/url';
 
 import { Post } from '@/features/post/post';
 

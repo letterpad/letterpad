@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { getAuthorAndSettingsData, getPostData } from '@/data';
-import { getPublicationPostUrl } from '../../../../lib/utils/url';
+import { getPublicationPostUrl } from '@/lib/utils/url';
 
 interface PostPageLayoutProps {
   katex: React.ReactNode;
