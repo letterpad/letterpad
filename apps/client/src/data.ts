@@ -10,17 +10,29 @@ import {
   PublicationInfo,
   SettingsFragmentFragment,
 } from 'letterpad-sdk';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 import { getApiUrl } from '../lib/utils/url';
+import {
+  getClientIdentifierToken,
+  PREVIEW_PUBLICATION_COOKIE,
+} from '../lib/utils/previewPublication';
 
 function getLetterpad() {
   const headersList = headers();
+  const previewMode = process.env.LETTERPAD_PREVIEW === 'true';
+  const previewPublicationId = previewMode
+    ? cookies().get(PREVIEW_PUBLICATION_COOKIE)?.value
+    : undefined;
   const host = headersList.get('x-forwarded-host')! ?? headersList.get('host');
   return new Letterpad({
     letterpadServer: {
       url: getApiUrl() ?? '',
-      token: process.env.CLIENT_ID!,
+      token: getClientIdentifierToken(
+        previewMode,
+        previewPublicationId,
+        process.env.CLIENT_ID
+      )!,
       host: host.replace('www.', ''),
     },
   });

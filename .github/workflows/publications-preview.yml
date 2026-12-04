@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
   packages: write
+concurrency:
+  group: publications-preview-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -27,7 +30,7 @@ jobs:
           node-version: '22'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.0.21'
+          bun-version: '1.2.19'
       - run: bun install --ignore-scripts
       - name: Generate the shared GraphQL runtime for integration tests
         working-directory: packages/graphql

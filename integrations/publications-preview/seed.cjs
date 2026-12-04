@@ -22,11 +22,13 @@ async function seed() {
   }
   for (const [owner, name, slug] of [['owner', 'The Demo Review', 'demo-review'], ['outsider', 'Another Publication', 'other-publication']]) {
     const id = `preview-${owner}`;
+    const site = new URL(process.env.PREVIEW_CLIENT_URL || 'http://localhost:18900');
+    site.searchParams.set('publication', id);
     await prisma.publication.upsert({ where: { id }, update: {}, create: { id, owner_id: id, name, slug } });
     await prisma.publicationMember.upsert({ where: { publication_id_author_id: { publication_id: id, author_id: id } }, update: {}, create: { publication_id: id, author_id: id, role: 'owner' } });
-    await prisma.setting.upsert({ where: { author_id: id }, update: { site_url: process.env.PREVIEW_CLIENT_URL },
+    await prisma.setting.upsert({ where: { author_id: id }, update: { site_url: site.href },
       create: { ...defaultSettings, site_title: name, theme: 'air', author_id: id, publication_id: id,
-        site_url: process.env.PREVIEW_CLIENT_URL || 'http://localhost:18900' } });
+        site_url: site.href } });
   }
   await prisma.publicationMember.upsert({ where: { publication_id_author_id: { publication_id: 'preview-owner', author_id: 'preview-writer' } }, update: {}, create: { publication_id: 'preview-owner', author_id: 'preview-writer', role: 'writer' } });
   const stories = [

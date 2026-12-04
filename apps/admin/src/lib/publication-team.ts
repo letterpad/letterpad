@@ -74,6 +74,12 @@ export async function createPublication(
       const publication = await transaction.publication.create({
         data: { name, slug, owner_id: authorId },
       });
+      let siteUrl = defaultPublicationSiteUrl(slug);
+      if (process.env.LETTERPAD_PREVIEW === "true" && process.env.PREVIEW_CLIENT_URL) {
+        const previewUrl = new URL(process.env.PREVIEW_CLIENT_URL);
+        previewUrl.searchParams.set("publication", publication.id);
+        siteUrl = previewUrl.href;
+      }
       await transaction.publicationMember.create({
         data: {
           publication_id: publication.id,
@@ -88,12 +94,12 @@ export async function createPublication(
           author_id: authorId,
           publication_id: publication.id,
           site_title: name,
-          site_url: defaultPublicationSiteUrl(slug),
+          site_url: siteUrl,
         },
         update: {
           publication_id: publication.id,
           site_title: name,
-          site_url: defaultPublicationSiteUrl(slug),
+          site_url: siteUrl,
         },
       });
       return { id: publication.id, name, slug, role: "owner" as const };

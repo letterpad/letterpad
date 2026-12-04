@@ -38,6 +38,7 @@ services:
     image: ${CLIENT_IMAGE:-ghcr.io/letterpad/letterpad-publications-client:unbuilt}
     restart: unless-stopped
     environment:
+      LETTERPAD_PREVIEW: 'true'
       CLIENT_ID: preview-owner
       NEXT_PUBLIC_API_URL: ${ADMIN_URL:-http://localhost:18899}/api/graphql
       NEXT_PUBLIC_ROOT_URL: ${ADMIN_URL:-http://localhost:18899}
