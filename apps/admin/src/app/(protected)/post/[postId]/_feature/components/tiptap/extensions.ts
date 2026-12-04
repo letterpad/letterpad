@@ -10,6 +10,9 @@ const imageAttributes = {
   width: { default: null },
   height: { default: null },
   title: { default: null },
+  loading: { default: null },
+  srcset: { default: null },
+  sizes: { default: null },
 };
 
 const Image = Node.create({

@@ -1,6 +1,7 @@
 "use client";
 
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { JSONContent } from "@tiptap/core";
 import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,6 +13,7 @@ import "katex/dist/katex.min.css";
 type Image = {
   src: string;
   alt?: string | null;
+  credit?: string | null;
   width?: number;
   height?: number;
 };
@@ -130,9 +132,10 @@ export default function Composer(props: ComposerProps) {
       .chain()
       .focus()
       .insertContent(
-        selectedImages.map((image) => ({
+        selectedImages.map(({ credit, ...image }) => ({
           type: "captionedImage",
           attrs: image,
+          content: credit ? photoCredit(credit) : [],
         }))
       )
       .run();
@@ -567,4 +570,31 @@ export default function Composer(props: ComposerProps) {
 
 function countWords(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function photoCredit(html: string): JSONContent[] {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const content: JSONContent[] = [];
+
+  for (const node of Array.from(template.content.childNodes)) {
+    const text = node.textContent;
+    if (!text) continue;
+    const href =
+      node instanceof HTMLAnchorElement ? node.getAttribute("href") : null;
+    const url =
+      href && /^https:\/\/unsplash\.com\//i.test(href) ? new URL(href) : null;
+
+    if (url?.protocol === "https:" && url.hostname === "unsplash.com") {
+      content.push({
+        type: "text",
+        text,
+        marks: [{ type: "link", attrs: { href: url.href } }],
+      });
+    } else {
+      content.push({ type: "text", text });
+    }
+  }
+
+  return content;
 }

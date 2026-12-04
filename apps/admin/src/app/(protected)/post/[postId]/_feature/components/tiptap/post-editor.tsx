@@ -71,9 +71,10 @@ export default function TiptapPostEditor({
         handleCancel={onFileExplorerClose}
         onInsert={(items) => {
           setImages(
-            items.map(({ src, caption, width, height }) => ({
+            items.map(({ src, caption, width, height, download_location }) => ({
               src,
-              alt: caption,
+              alt: download_location ? "" : caption,
+              credit: download_location ? caption : undefined,
               width,
               height,
             }))
