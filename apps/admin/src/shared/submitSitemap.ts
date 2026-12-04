@@ -3,6 +3,7 @@ import fetch from "cross-fetch";
 import { report } from "@/components/error";
 
 export const submitSitemap = async (sitemapUrl: string) => {
+  if (process.env.LETTERPAD_PREVIEW === "true") return false;
   if (!sitemapUrl) return false;
   try {
     const sitemapUrlParam = encodeURIComponent(sitemapUrl);

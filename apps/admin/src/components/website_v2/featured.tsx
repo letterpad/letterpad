@@ -27,7 +27,7 @@ export const Featured = async () => {
             const author = isAuthor(article.author) ? article.author : null;
             const link = new URL(
               article.slug ?? "",
-              author?.site_url!
+              article.publication?.site_url || author?.site_url || getRootUrl()
             ).toString();
             const authorLink = new URL(
               `@${author?.username}`,

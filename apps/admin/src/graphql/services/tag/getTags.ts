@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import {
   PostStatusOptions,
   QueryTagsArgs,
@@ -7,6 +8,10 @@ import {
 import { cache } from "react";
 
 import { prisma } from "@/lib/prisma";
+import {
+  editablePostWhere,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 import { ResolverContext } from "@/graphql/context";
 import logger from "@/shared/logger";
@@ -14,23 +19,30 @@ import logger from "@/shared/logger";
 export const getTags = cache(
   async (
     args: QueryTagsArgs,
-    { session, client_author_id, prisma }: ResolverContext
+    { session, publication, publicationAccess, prisma }: ResolverContext
   ): Promise<TagsResponse> => {
-    const authorId = session?.user.id || client_author_id;
-
-    if (!authorId) {
+    if (!publication) {
       return {
         __typename: "UnAuthorized",
         message: "Missing or invalid token or session",
       };
     }
 
+    const postScope =
+      publicationAccess && session?.user.id
+        ? editablePostWhere(publicationAccess, session.user.id)
+        : { ...publicationResourceWhere(publication), banned: false };
+    const status =
+      args.filters?.active || !publicationAccess
+        ? PostStatusOptions.Published
+        : undefined;
     if (args.filters?.search) {
       const tags = await prisma.tag.findMany({
         orderBy: {
           name: "asc",
         },
         where: {
+          posts: { some: { ...postScope, status } },
           name: {
             contains: args.filters.search,
           },
@@ -51,12 +63,9 @@ export const getTags = cache(
 
     try {
       const rows = await getTagsLinkedWithPosts({
-        name: args.filters?.name!,
-        id: authorId,
-        status:
-          args.filters?.active || !session?.user.id
-            ? PostStatusOptions.Published
-            : undefined,
+        name: args.filters?.name ?? undefined,
+        postScope,
+        status,
       });
 
       return {
@@ -77,9 +86,11 @@ export async function getTagsLinkedWithPosts({
   name,
   id,
   status,
+  postScope,
 }: {
   name?: string;
-  id: string;
+  id?: string;
+  postScope?: Prisma.PostWhereInput;
   status?: PostStatusOptions;
 }) {
   const tags = await prisma.tag.findMany({
@@ -87,9 +98,8 @@ export async function getTagsLinkedWithPosts({
       name,
       posts: {
         some: {
-          author: {
-            id,
-          },
+          ...postScope,
+          author_id: id ?? postScope?.author_id,
           status,
         },
       },
@@ -100,6 +110,7 @@ export async function getTagsLinkedWithPosts({
       likes: true,
       views: true,
       posts: {
+        where: { ...postScope, author_id: id ?? postScope?.author_id, status },
         select: {
           id: true,
         },

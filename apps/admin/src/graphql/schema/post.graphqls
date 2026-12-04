@@ -11,6 +11,7 @@ type Post {
   html_draft: String
   # Author information of the post
   author: AuthorResponse
+  publication: Publication
   # A breif summary of the post
   excerpt: String
   # Convert image of the post

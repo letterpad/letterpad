@@ -21,16 +21,40 @@ export interface LetterpadSdkOptions {
   letterpadServer: LetterpadServerOptions;
 }
 
+/** Public identity for the publication selected by the request host. */
+export interface PublicationInfo {
+  id: string;
+  name: string;
+  slug: string;
+  owner_id: string;
+  site_url: string;
+}
+
 export class Letterpad {
   public sdk: ReturnType<typeof getSdk>;
+  private request: ReturnType<typeof createRequester>;
   constructor(options: LetterpadSdkOptions) {
-    this.sdk = getSdk(createRequester(options));
+    this.request = createRequester(options);
+    this.sdk = getSdk(this.request);
+  }
+
+  /**
+   * Return the publication selected by the request's host/identifier.
+   * This is additive: older consumers can keep using getAuthor() for the
+   * publication owner, which remains a writer profile rather than site brand.
+   */
+  async getPublication(): Promise<PublicationInfo | null> {
+    const response = await this.request(
+      `query publication { publication { id name slug owner_id site_url } }`,
+      {},
+    );
+    return response?.publication ?? null;
   }
 
   async listPosts(tagSlug?: string, page?: number) {
     const postResult = await this.sdk.posts({
       tagSlug,
-      page
+      page,
     });
     const posts = postResult.posts;
 
@@ -94,7 +118,8 @@ export class Letterpad {
     const response = await this.sdk.meAndSettings();
     handleAuthorErrors(response.me);
     handleSettingsErrors(response.settings);
-    return { me: response.me, settings: response.settings };
+    const publication = await this.getPublication();
+    return { me: response.me, settings: response.settings, publication };
   }
   async getPostPage(slugOrOptions: string | PostFilters) {
     const options =

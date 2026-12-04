@@ -22,7 +22,7 @@ export function maskIfUnauth(
           return {
             ...fieldConfig,
             resolve: async function (source, args, context, info) {
-              if (!context?.session?.user) {
+              if (context?.publicationAccess?.role !== "owner") {
                 if (fieldConfig.type === GraphQLInt) return 0;
                 if (fieldConfig.type === GraphQLFloat) return 0;
                 return "";

@@ -5,7 +5,7 @@ import logger from "@/shared/logger";
 
 import { baseTemplate } from "./templates/base";
 
-export async function sendMail(data: Mail, meta?: EmailTemplateMeta) {
+export async function sendMail(data: Mail, meta?: EmailTemplateMeta, addBcc = true) {
   if (!hasCredentials()) {
     return logger.debug("No client found to send emails");
   }
@@ -28,7 +28,7 @@ export async function sendMail(data: Mail, meta?: EmailTemplateMeta) {
       options.replyTo = `"${meta.author.name}" <${meta.author.email}>`;
       options.to = `"${meta.author.name}" <${to}>`;
     }
-    const response = await mail(options);
+    const response = await mail(options, addBcc);
     return response;
   });
   return Promise.all(mails);

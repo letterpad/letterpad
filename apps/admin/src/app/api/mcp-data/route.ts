@@ -6,6 +6,14 @@ import { revalidateTag } from "next/cache";
 
 import { getMcpWriter } from "@/lib/mcpTokens";
 import { prisma } from "@/lib/prisma";
+import {
+  editableMediaWhere,
+  getPublicationAccess,
+  getPublicationSiteUrl,
+  PUBLICATION_HEADER,
+  PublicationAccess,
+  publicationResourceWhere,
+} from "@/lib/publications";
 import { storeMediaUpload } from "@/lib/storeMediaUpload";
 
 import { getSocialLink } from "@/graphql/resolvers/helpers";
@@ -56,7 +64,6 @@ const articleMetadata = {
     select: {
       name: true,
       username: true,
-      setting: { select: { site_url: true } },
     },
   },
 } as const;
@@ -128,6 +135,14 @@ async function getWriter(request: Request) {
   return authorId;
 }
 
+async function getWriterPublication(request: Request) {
+  const authorId = await getWriter(request);
+  const requested = request.headers.get(PUBLICATION_HEADER);
+  const access = requested === "" ? null : await getPublicationAccess(prisma, authorId, requested);
+  if (!access) throw new RequestError("An accessible publication is required.", 403);
+  return { authorId, access };
+}
+
 async function readBody(request: Request, maxBytes: number) {
   if (
     !request.body ||
@@ -176,7 +191,7 @@ function textField(value: unknown, label: string, max: number) {
   return value.trim();
 }
 
-function canonicalUrl(siteUrl: string | undefined, slug: string) {
+function canonicalUrl(siteUrl: string | undefined, slug: string | undefined) {
   if (!siteUrl || !slug) return null;
   try {
     const url = new URL(siteUrl);
@@ -206,9 +221,8 @@ function articleResponse(post: {
   author: {
     name: string | null;
     username: string | null;
-    setting: { site_url: string } | null;
   } | null;
-}) {
+}, siteUrl: string) {
   const { author, tags, ...data } = post;
   return {
     ...data,
@@ -218,7 +232,7 @@ function articleResponse(post: {
       .filter((name) => name.startsWith(TOPIC_PREFIX))
       .map((name) => name.slice(TOPIC_PREFIX.length)),
     author: author ? { name: author.name, username: author.username } : null,
-    url: canonicalUrl(author?.setting?.site_url, post.slug),
+    url: canonicalUrl(siteUrl, post.slug),
   };
 }
 
@@ -244,8 +258,9 @@ function nextOffset(count: number, limit: number, offset: number) {
   return count > limit && offset + limit <= 1000 ? offset + limit : null;
 }
 
-function editableDrafts(authorId: string) {
+function editableDrafts(authorId: string, access: PublicationAccess) {
   return {
+    ...publicationResourceWhere(access),
     author_id: authorId,
     status: PostStatusOptions.Draft,
     type: PostTypes.Post,
@@ -274,8 +289,8 @@ async function readDrafts(
   query: URLSearchParams,
   op: string
 ) {
-  const authorId = await getWriter(request);
-  const where = editableDrafts(authorId);
+  const { authorId, access } = await getWriterPublication(request);
+  const where = editableDrafts(authorId, access);
   if (op === "get-draft") {
     const draft = await prisma.post.findFirst({
       where: { ...where, id: textField(query.get("id"), "id", 100) },
@@ -320,8 +335,9 @@ async function readMyPosts(
   query: URLSearchParams,
   op: string
 ) {
-  const authorId = await getWriter(request);
-  const where = { ...publishedArticle, author_id: authorId };
+  const { authorId, access } = await getWriterPublication(request);
+  const siteUrl = await getPublicationSiteUrl(prisma, access);
+  const where = { ...publicationResourceWhere(access), ...publishedArticle, author_id: authorId };
   if (op === "get-my-post") {
     const post = await prisma.post.findFirst({
       where: { ...where, id: textField(query.get("id"), "id", 100) },
@@ -329,7 +345,7 @@ async function readMyPosts(
     });
     if (!post) throw new RequestError("Published post not found.", 404);
     const { html, ...metadata } = post;
-    return reply({ ...articleResponse(metadata), ...htmlResponse(html) });
+    return reply({ ...articleResponse(metadata, siteUrl), ...htmlResponse(html) });
   }
 
   const { limit, offset } = readPage(query);
@@ -341,15 +357,15 @@ async function readMyPosts(
     take: limit + 1,
   });
   return reply({
-    posts: posts.slice(0, limit).map(articleResponse),
+    posts: posts.slice(0, limit).map((post) => articleResponse(post, siteUrl)),
     nextOffset: nextOffset(posts.length, limit, offset),
   });
 }
 
 async function readBlogSettings(request: Request) {
-  const authorId = await getWriter(request);
-  const settings = await prisma.setting.findUnique({
-    where: { author_id: authorId },
+  const { access } = await getWriterPublication(request);
+  const settings = await prisma.setting.findFirst({
+    where: publicationResourceWhere(access),
     select: blogSettings,
   });
   if (!settings) throw new RequestError("Blog settings not found.", 404);
@@ -358,8 +374,10 @@ async function readBlogSettings(request: Request) {
 
 async function updateBlogSettings(
   authorId: string,
+  access: PublicationAccess,
   input: Record<string, unknown>
 ) {
+  if (access.role !== "owner") throw new RequestError("Only the publication owner can edit settings.", 403);
   if (
     Object.keys(input).some(
       (key) => key !== "op" && !Object.hasOwn(blogSettings, key)
@@ -390,7 +408,7 @@ async function updateBlogSettings(
 
   const settings = await updateSetting(
     { options: [changes] },
-    { prisma, session: { user: { id: authorId } } }
+    { prisma, session: { user: { id: authorId } }, publicationAccess: access }
   );
   if (settings.__typename === "NotFound") {
     throw new RequestError("Blog settings not found.", 404);
@@ -657,12 +675,14 @@ function postTags(
 
 async function updateOwnedPost(
   authorId: string,
+  access: PublicationAccess,
   input: Record<string, unknown>,
   status: PostStatusOptions
 ) {
   const id = textField(input.id, "id", 100);
   const post = await prisma.post.findFirst({
     where: {
+      ...publicationResourceWhere(access),
       author_id: authorId,
       id,
       type: PostTypes.Post,
@@ -686,7 +706,7 @@ async function updateOwnedPost(
     data.html_draft = postBodyToHtml(input);
   }
   if (input.cover_image_url !== undefined) {
-    const cover = await findCover(authorId, input.cover_image_url);
+    const cover = await findCover(authorId, access, input.cover_image_url);
     data.cover_image = cover;
   }
   if (input.tags !== undefined || input.categories !== undefined) {
@@ -705,6 +725,7 @@ async function updateOwnedPost(
     { data: data as Parameters<typeof updatePost>[0]["data"] },
     {
       prisma,
+      publicationAccess: access,
       session: {
         user: {
           id: authorId,
@@ -730,7 +751,8 @@ async function updateOwnedPost(
 async function findOwnedImage(
   authorId: string,
   value: unknown,
-  field: "cover_image_url" | "avatar_url"
+  field: "cover_image_url" | "avatar_url",
+  access?: PublicationAccess,
 ) {
   const url = textField(value, field, 255);
   let relative: string | undefined;
@@ -756,7 +778,7 @@ async function findOwnedImage(
   }
   const image = await prisma.upload.findFirst({
     where: {
-      author_id: authorId,
+      ...(access ? editableMediaWhere(access, authorId) : { author_id: authorId }),
       url: { in: relative ? [url, relative] : [url] },
     },
     select: { url: true, width: true, height: true },
@@ -771,13 +793,13 @@ async function findOwnedImage(
   return { src: image.url, width: image.width, height: image.height };
 }
 
-function findCover(authorId: string, value: unknown) {
+function findCover(authorId: string, access: PublicationAccess, value: unknown) {
   return value === undefined
     ? undefined
-    : findOwnedImage(authorId, value, "cover_image_url");
+    : findOwnedImage(authorId, value, "cover_image_url", access);
 }
 
-async function uploadImage(authorId: string, input: Record<string, unknown>) {
+async function uploadImage(authorId: string, access: PublicationAccess, input: Record<string, unknown>) {
   const encoded = textField(
     input.base64,
     "base64",
@@ -793,17 +815,20 @@ async function uploadImage(authorId: string, input: Record<string, unknown>) {
   if (buffer.toString("base64") !== encoded) {
     throw new RequestError("Send valid base64 image data.");
   }
-  return saveImage(authorId, buffer, input.filename);
+  return saveImage(authorId, access, buffer, input.filename);
 }
+
+const getImageSize = (buffer: Buffer) => imageSize(buffer);
 
 async function saveImage(
   authorId: string,
+  access: PublicationAccess,
   buffer: Buffer,
   rawFilename: unknown
 ) {
-  let size: ReturnType<typeof imageSize>;
+  let size: ReturnType<typeof getImageSize>;
   try {
-    size = imageSize(buffer);
+    size = getImageSize(buffer);
   } catch {
     throw new RequestError("Expected a JPEG, PNG, WebP, or GIF image.");
   }
@@ -832,7 +857,7 @@ async function saveImage(
         buffer,
         originalname: filename,
       },
-      { requireCloudinary: true }
+      { requireCloudinary: true, publicationAccess: access }
     );
   } catch (error) {
     const detail =
@@ -857,10 +882,11 @@ async function saveImage(
   );
 }
 
-async function publishDraft(authorId: string, input: Record<string, unknown>) {
+async function publishDraft(authorId: string, access: PublicationAccess, input: Record<string, unknown>) {
   const id = textField(input.id, "id", 100);
   const post = await prisma.post.findFirst({
     where: {
+      ...publicationResourceWhere(access),
       author_id: authorId,
       id,
       type: PostTypes.Post,
@@ -872,16 +898,16 @@ async function publishDraft(authorId: string, input: Record<string, unknown>) {
       title: true,
       slug: true,
       status: true,
-      author: { select: { setting: { select: { site_url: true } } } },
     },
   });
   if (!post) throw new RequestError("Your draft was not found.", 404);
+  const siteUrl = await getPublicationSiteUrl(prisma, access);
   if (post.status === PostStatusOptions.Published) {
     return reply({
       id: post.id,
       title: post.title,
       slug: post.slug,
-      url: canonicalUrl(post.author?.setting?.site_url, post.slug),
+      url: canonicalUrl(siteUrl, post.slug),
       status: "published",
     });
   }
@@ -900,6 +926,7 @@ async function publishDraft(authorId: string, input: Record<string, unknown>) {
     { data: { id: post.id, status: PostStatusOptions.Published } },
     {
       prisma,
+      publicationAccess: access,
       session: {
         user: {
           id: authorId,
@@ -920,7 +947,7 @@ async function publishDraft(authorId: string, input: Record<string, unknown>) {
     id: result.id,
     title: result.title,
     slug: result.slug,
-    url: canonicalUrl(post.author?.setting?.site_url, result.slug),
+    url: canonicalUrl(siteUrl, result.slug),
     status: "published",
   });
 }
@@ -929,7 +956,7 @@ export async function PUT(request: Request) {
   if (process.env.LETTERPAD_MCP_ENABLED !== "true")
     return reply({ error: "Not found." }, 404);
   try {
-    const authorId = await getWriter(request);
+    const { authorId, access } = await getWriterPublication(request);
     if (request.headers.get("content-type") !== "application/octet-stream") {
       throw new RequestError(
         "Send the image as application/octet-stream.",
@@ -938,7 +965,7 @@ export async function PUT(request: Request) {
     }
     const filename = request.headers.get("x-letterpad-filename");
     const file = await readBody(request, MAX_IMAGE_BYTES);
-    return await saveImage(authorId, file, filename);
+    return await saveImage(authorId, access, file, filename);
   } catch (error) {
     return failure(error);
   }
@@ -948,19 +975,19 @@ export async function POST(request: Request) {
   if (process.env.LETTERPAD_MCP_ENABLED !== "true")
     return reply({ error: "Not found." }, 404);
   try {
-    const authorId = await getWriter(request);
     const input = await readInput(request);
+    if (input.op === "update-profile")
+      return await updateProfile(await getWriter(request), input);
+    const { authorId, access } = await getWriterPublication(request);
     if (["create", "update", "update-post"].includes(String(input.op)) && input.body_format !== undefined && input.body === undefined) {
       throw new RequestError("body is required when body_format is provided.");
     }
-    if (input.op === "update-profile")
-      return await updateProfile(authorId, input);
-    if (input.op === "upload") return await uploadImage(authorId, input);
+    if (input.op === "upload") return await uploadImage(authorId, access, input);
     if (input.op === "update-settings")
-      return await updateBlogSettings(authorId, input);
-    if (input.op === "publish") return await publishDraft(authorId, input);
+      return await updateBlogSettings(authorId, access, input);
+    if (input.op === "publish") return await publishDraft(authorId, access, input);
     if (input.op === "update-post") {
-      return await updateOwnedPost(authorId, input, PostStatusOptions.Published);
+      return await updateOwnedPost(authorId, access, input, PostStatusOptions.Published);
     }
     if (input.op !== "create" && input.op !== "update") {
       throw new RequestError("Unknown draft operation.");
@@ -975,7 +1002,7 @@ export async function POST(request: Request) {
         ? postBodyToHtml(input)
         : undefined;
     if (input.op === "create") {
-      const cover = await findCover(authorId, input.cover_image_url);
+      const cover = await findCover(authorId, access, input.cover_image_url);
       const tags = postTags([], input);
       const post = await createPost(
         {
@@ -987,14 +1014,14 @@ export async function POST(request: Request) {
             type: PostTypes.Post,
           },
         },
-        { prisma, session: { user: { id: authorId } } },
+        { prisma, session: { user: { id: authorId } }, publicationAccess: access },
         body
       );
       if (post.__typename !== "Post")
         throw new Error("Unable to create MCP draft.");
       return reply({ id: post.id, title: post.title, status: "draft" }, 201);
     }
-    return await updateOwnedPost(authorId, input, PostStatusOptions.Draft);
+    return await updateOwnedPost(authorId, access, input, PostStatusOptions.Draft);
   } catch (error) {
     return failure(error);
   }

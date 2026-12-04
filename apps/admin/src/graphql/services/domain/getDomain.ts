@@ -1,15 +1,16 @@
 import { DomainResponse } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { publicationResourceWhere } from "@/lib/publications";
 
 import { check } from "./check";
 import { usesManagedDomains } from "./provider";
 
 export const getDomain = async (
   _args: unknown,
-  { prisma, session }: ResolverContext
+  { prisma, publicationAccess }: ResolverContext
 ): Promise<DomainResponse> => {
-  if (!session?.user.id) {
+  if (publicationAccess?.role !== "owner") {
     return {
       __typename: "DomainNotFound",
       message: "No Session found",
@@ -17,7 +18,7 @@ export const getDomain = async (
   }
   try {
     const domain = await prisma.domain.findFirst({
-      where: { author_id: session.user.id },
+      where: publicationResourceWhere(publicationAccess),
     });
     if (domain) {
       if (usesManagedDomains()) {

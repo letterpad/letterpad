@@ -32,8 +32,9 @@ interface RegisterProps {
         email: string;
     };
     captchaToken: string;
+    callbackUrl?: string | null;
 }
-export const onRegisterAction = async ({ data, captchaToken }: RegisterProps) => {
+export const onRegisterAction = async ({ data, captchaToken, callbackUrl }: RegisterProps) => {
     if (captchaToken) {
         const result = await fetch("/api/validateCaptcha", {
             method: "POST",
@@ -55,7 +56,7 @@ export const onRegisterAction = async ({ data, captchaToken }: RegisterProps) =>
     const result = await signIn("email", {
         redirect: false,
         email: data.email,
-        callbackUrl: typeof window === "undefined" ? "" : window.location.href,
+        callbackUrl: callbackUrl || "/publications",
     });
 
     if (result?.ok) {

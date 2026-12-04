@@ -20,6 +20,7 @@ type AuthViews = "login" | "register" | "success";
 
 interface Props {
   source: string;
+  callbackUrl?: string;
   className?: string;
   view: AuthViews;
   border?: boolean;
@@ -30,6 +31,7 @@ const recaptchaKey = process.env.NEXT_PUBLIC_RECAPTCHA_KEY;
 
 export const AuthForm: FC<Props> = ({
   source,
+  callbackUrl,
   className,
   view: type,
   border = true,
@@ -45,13 +47,14 @@ export const AuthForm: FC<Props> = ({
   const isRegisterView = view === "register";
   const isSuccessView = view === "success";
   const serviceUrl = params.get("serviceUrl") || "";
+  const destination = params.get("callbackUrl") || callbackUrl;
 
   const onSubmit: SubmitHandler<FormProps> = async (data) => {
     setBusy(true);
     let captchaToken = "";
     try {
       if (view === "login") {
-        const result = await onLoginAction({ data, serviceUrl, source, callbackUrl: params.get("callbackUrl") });
+        const result = await onLoginAction({ data, serviceUrl, source, callbackUrl: destination });
         if(result?.ok && result.status === 200) {
           setView("success")
         }
@@ -59,7 +62,7 @@ export const AuthForm: FC<Props> = ({
         if (executeRecaptcha && !!recaptchaKey) {
           captchaToken = await executeRecaptcha("register");
         }
-        const result = await onRegisterAction({ data, captchaToken });
+        const result = await onRegisterAction({ data, captchaToken, callbackUrl: destination });
         if(result?.ok && result.status === 200) {
           setView("success")
         }
@@ -73,8 +76,10 @@ export const AuthForm: FC<Props> = ({
   const switchView = (view: AuthViews) => (e: MouseEvent) => {
     e.preventDefault();
     if (changeRouteOnViewChange) {
-      if (view === "login") router.push("/login");
-      if (view === "register") router.push("/register");
+      const callback = destination;
+      const suffix = callback ? `?${new URLSearchParams({ callbackUrl: callback })}` : "";
+      if (view === "login") router.push(`/login${suffix}`);
+      if (view === "register") router.push(`/register${suffix}`);
     } else {
       setView(view);
     }
@@ -102,7 +107,7 @@ export const AuthForm: FC<Props> = ({
               <Button disabled={busy} type="submit" className="w-full">
                 Continue
               </Button>
-              <SocialLogin mode="register" />
+              <SocialLogin mode="register" callbackUrl={destination} />
               <div className="mt-4 text-center text-sm">
                 Already have an account?{" "}
                 <Link
@@ -132,7 +137,7 @@ export const AuthForm: FC<Props> = ({
             <Button disabled={busy} type="submit" className="w-full">
               Continue
             </Button>
-            <SocialLogin mode="login" />
+            <SocialLogin mode="login" callbackUrl={destination} />
             <div className="mt-4 text-center text-sm">
               Don&apos;t have an account?{" "}
               <Link

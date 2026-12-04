@@ -5,7 +5,12 @@ import SMTPTransport from "nodemailer/lib/smtp-transport";
 import { normalizeEmail } from "@/lib/email-address";
 import { prisma } from "@/lib/prisma";
 
-const transporter = nodemailer.createTransport({
+const preview = process.env.LETTERPAD_PREVIEW === "true";
+const transporter = nodemailer.createTransport(preview ? {
+  host: "mailpit",
+  port: 1025,
+  secure: false,
+} : {
   service: "aws",
   auth: {
     user: process.env.SMTP_USERNAME,
@@ -78,6 +83,7 @@ export const mail = async (
 };
 
 export const hasCredentials = () => {
+  if (preview) return true;
   return (
     process.env.SMTP_USERNAME &&
     process.env.SMTP_PASSWORD &&

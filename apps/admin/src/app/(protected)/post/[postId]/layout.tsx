@@ -1,3 +1,4 @@
+import { requirePublicationPage } from "@/lib/publication-page";
 import classNames from "classnames";
 import { Metadata } from "next";
 
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
   description: "Editing Post",
 };
 
-const Layout = ({ children }) => {
+const Layout = async ({ children }) => {
+  await requirePublicationPage(false);
   return (
     <div
       className={classNames(

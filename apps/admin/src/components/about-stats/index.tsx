@@ -25,10 +25,14 @@ export const AboutStats = ({ username, id, siteUrl }) => {
         <MetricItem
           title="Posts"
           value={data?.aboutStats.stats?.postCount}
-          onClick={() => {
-            window.location.href = siteUrl;
-          }}
-          className={"cursor-pointer"}
+          onClick={
+            siteUrl
+              ? () => {
+                  window.location.href = siteUrl;
+                }
+              : undefined
+          }
+          className={siteUrl ? "cursor-pointer" : ""}
         />
 
         <DialogModal

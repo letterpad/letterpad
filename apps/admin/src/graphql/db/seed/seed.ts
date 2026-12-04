@@ -230,8 +230,27 @@ async function insertAuthors() {
     }
   );
 
+  if (!demoAuthor) throw new Error("Could not create seed author");
+  await prisma.$transaction([
+    prisma.publication.create({
+      data: {
+        id: demoAuthor.id,
+        owner_id: demoAuthor.id,
+        name: "Letterpad",
+        slug: "demo",
+      },
+    }),
+    prisma.publicationMember.create({
+      data: { publication_id: demoAuthor.id, author_id: demoAuthor.id, role: "owner" },
+    }),
+    prisma.setting.update({
+      where: { author_id: demoAuthor.id },
+      data: { publication_id: demoAuthor.id },
+    }),
+  ]);
+
   return await prisma.author.update({
-    where: { id: demoAuthor?.id },
+    where: { id: demoAuthor.id },
     data: {
       verified: true,
       social: JSON.stringify({
@@ -295,6 +314,11 @@ export async function insertPost(postData, author_id) {
           id: author_id,
         },
       },
+      publication: {
+        connect: {
+          owner_id: author_id,
+        },
+      },
     },
   });
 }
@@ -307,7 +331,10 @@ export const cleanupDatabase = async () => {
   await prisma.permission.deleteMany();
   await prisma.featuredWeek.deleteMany();
   await prisma.notifications.deleteMany();
+  await prisma.publicationInvite.deleteMany();
+  await prisma.publicationMember.deleteMany();
   await prisma.author.deleteMany();
+  await prisma.publication.deleteMany();
   await prisma.domain.deleteMany();
   await prisma.email.deleteMany();
   await prisma.emailDelivery.deleteMany();

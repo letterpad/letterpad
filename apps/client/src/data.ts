@@ -7,19 +7,32 @@ import {
   MeFragmentFragment,
   PageFragmentFragment,
   PostsFragmentFragment,
+  PublicationInfo,
   SettingsFragmentFragment,
 } from 'letterpad-sdk';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 import { getApiUrl } from '../lib/utils/url';
+import {
+  getClientIdentifierToken,
+  PREVIEW_PUBLICATION_COOKIE,
+} from '../lib/utils/previewPublication';
 
 function getLetterpad() {
   const headersList = headers();
+  const previewMode = process.env.LETTERPAD_PREVIEW === 'true';
+  const previewPublicationId = previewMode
+    ? cookies().get(PREVIEW_PUBLICATION_COOKIE)?.value
+    : undefined;
   const host = headersList.get('x-forwarded-host')! ?? headersList.get('host');
   return new Letterpad({
     letterpadServer: {
       url: getApiUrl() ?? '',
-      token: process.env.CLIENT_ID!,
+      token: getClientIdentifierToken(
+        previewMode,
+        previewPublicationId,
+        process.env.CLIENT_ID
+      )!,
       host: host.replace('www.', ''),
     },
   });
@@ -39,6 +52,7 @@ export const getData = async () => {
       props: {
         me,
         settings,
+        publication: data?.publication ?? null,
         posts: null as unknown as PostsFragmentFragment,
         page: null as unknown as PageFragmentFragment,
       },
@@ -76,7 +90,7 @@ export const getPostData = async (slug: string) => {
       return undefined;
     }
     // eslint-disable-next-line no-console
-    console.error("Could not load post", error);
+    console.error('Could not load post', error);
     return undefined;
   }
 };
@@ -190,6 +204,7 @@ export const getAuthorAndSettingsData = async () => {
     return data as {
       me: MeFragmentFragment;
       settings: SettingsFragmentFragment;
+      publication: PublicationInfo | null;
     };
   } catch (error) {
     if (

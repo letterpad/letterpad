@@ -1,0 +1,11 @@
+type Publication {
+  id: String!
+  name: String!
+  slug: String!
+  owner_id: String!
+  site_url: String!
+}
+
+type Query {
+  publication: Publication
+}

@@ -137,16 +137,19 @@ export function EditorialTopicStory({
   canModerate?: boolean;
 }) {
   const author = post.author;
+  const siteUrl =
+    post.publication?.site_url ||
+    (author?.__typename === "Author" ? author.site_url : undefined);
   if (
     author?.__typename !== "Author" ||
-    !author.site_url ||
+    !siteUrl ||
     !author.username ||
     !post.slug
   )
     return null;
   let url: URL;
   try {
-    url = new URL(post.slug, author.site_url);
+    url = new URL(post.slug, siteUrl);
   } catch {
     return null;
   }

@@ -64,6 +64,9 @@ model Author {
   membership           Membership?
   comments             Comment[]
 
+  owned_publication Publication?
+  publications      PublicationMember[]
+
   @@index([role_id])
   @@index([username])
   @@index([email])
@@ -207,9 +210,12 @@ model Post {
   featured_weeks     FeaturedWeek[]
   trending           Trending[]
   comments           Comment[]
+  publication_id     String?
+  publication        Publication?   @relation(fields: [publication_id], references: [id], onDelete: SetNull)
 
   @@index([author_id])
   @@index([author_id, status, slug])
+  @@index([publication_id, status, slug])
 }
 
 model FeaturedWeek {
@@ -245,51 +251,57 @@ model Role {
 }
 
 model Setting {
-  id                  String    @id @default(uuid())
+  id                  String       @id @default(uuid())
   site_title          String
   site_tagline        String
   site_email          String
   site_url            String
   site_footer         String
   site_description    String
-  display_author_info Boolean   @default(false)
+  display_author_info Boolean      @default(false)
   cloudinary_key      String
   cloudinary_name     String
   cloudinary_secret   String
-  paypal_email        String    @default("")
-  menu                String    @default("[]") @db.VarChar(500)
-  css                 String    @db.VarChar(500)
+  paypal_email        String       @default("")
+  menu                String       @default("[]") @db.VarChar(500)
+  css                 String       @db.VarChar(500)
   theme               String
   client_token        String
-  banner              String    @default("{}") @db.VarChar(300)
-  site_logo           String    @default("{}") @db.VarChar(300)
-  site_favicon        String    @default("{}") @db.VarChar(300)
-  createdAt           DateTime? @default(now())
-  updatedAt           DateTime? @updatedAt
+  banner              String       @default("{}") @db.VarChar(300)
+  site_logo           String       @default("{}") @db.VarChar(300)
+  site_favicon        String       @default("{}") @db.VarChar(300)
+  createdAt           DateTime?    @default(now())
+  updatedAt           DateTime?    @updatedAt
   intro_dismissed     Boolean
-  show_about_page     Boolean   @default(true)
-  show_tags_page      Boolean   @default(false)
-  design              String    @default("{}") @db.VarChar(300)
-  scripts             String?   @db.Text
-  author_id           String    @unique
-  openai_key          String    @default("") @db.VarChar(300)
-  author              Author    @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  show_about_page     Boolean      @default(true)
+  show_tags_page      Boolean      @default(false)
+  design              String       @default("{}") @db.VarChar(300)
+  scripts             String?      @db.Text
+  author_id           String       @unique
+  openai_key          String       @default("") @db.VarChar(300)
+  author              Author       @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  publication_id      String?      @unique
+  publication         Publication? @relation(fields: [publication_id], references: [id], onDelete: SetNull)
 
   @@index([author_id])
 }
 
 model Subscriber {
-  id                  Int       @id @default(autoincrement())
+  id                  Int          @id @default(autoincrement())
   email               String
   author_id           String
-  verified            Boolean   @default(false)
-  createdAt           DateTime? @default(now())
-  updatedAt           DateTime? @updatedAt
-  verify_attempt_left Int?      @default(3)
-  author              Author?   @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  verified            Boolean      @default(false)
+  createdAt           DateTime?    @default(now())
+  updatedAt           DateTime?    @updatedAt
+  verify_attempt_left Int?         @default(3)
+  author              Author?      @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  publication_id      String?
+  publication         Publication? @relation(fields: [publication_id], references: [id], onDelete: SetNull)
 
   @@unique([email, author_id])
+  @@unique([email, publication_id])
   @@index([author_id])
+  @@index([publication_id])
 }
 
 model Tag {
@@ -304,29 +316,34 @@ model Tag {
 }
 
 model Upload {
-  id          Int       @id @default(autoincrement())
-  name        String
-  url         String
-  width       Int
-  height      Int
-  description String    @default("")
-  updatedAt   DateTime? @updatedAt
-  createdAt   DateTime? @default(now())
-  author_id   String
-  author      Author?   @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  id             Int          @id @default(autoincrement())
+  name           String
+  url            String
+  width          Int
+  height         Int
+  description    String       @default("")
+  updatedAt      DateTime?    @updatedAt
+  createdAt      DateTime?    @default(now())
+  author_id      String
+  author         Author?      @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  publication_id String?
+  publication    Publication? @relation(fields: [publication_id], references: [id], onDelete: SetNull)
 
   @@index([author_id])
+  @@index([publication_id])
 }
 
 model Domain {
-  id        Int       @id @default(autoincrement())
-  name      String
-  mapped    Boolean   @default(false)
-  ssl       Boolean
-  updatedAt DateTime? @updatedAt
-  createdAt DateTime? @default(now())
-  author_id String    @unique
-  author    Author?   @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  id             Int          @id @default(autoincrement())
+  name           String
+  mapped         Boolean      @default(false)
+  ssl            Boolean
+  updatedAt      DateTime?    @updatedAt
+  createdAt      DateTime?    @default(now())
+  author_id      String       @unique
+  author         Author?      @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  publication_id String?      @unique
+  publication    Publication? @relation(fields: [publication_id], references: [id], onDelete: SetNull)
 }
 
 model SubscribersDelivery {
@@ -401,4 +418,46 @@ model EmailSuppression {
   email String @id
   reason String
   createdAt DateTime @default(now())
+}
+
+model Publication {
+  id          String              @id @default(uuid())
+  name        String
+  slug        String              @unique
+  owner_id    String              @unique
+  owner       Author              @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  createdAt   DateTime            @default(now())
+  members     PublicationMember[]
+  invites     PublicationInvite[]
+  posts       Post[]
+  setting     Setting?
+  domain      Domain?
+  uploads     Upload[]
+  subscribers Subscriber[]
+}
+
+model PublicationMember {
+  publication_id String
+  author_id      String
+  role           String
+  createdAt      DateTime    @default(now())
+  publication    Publication @relation(fields: [publication_id], references: [id], onDelete: Cascade)
+  author         Author      @relation(fields: [author_id], references: [id], onDelete: Cascade)
+
+  @@id([publication_id, author_id])
+  @@index([author_id])
+}
+
+model PublicationInvite {
+  id             String      @id @default(uuid())
+  publication_id String
+  publication    Publication @relation(fields: [publication_id], references: [id], onDelete: Cascade)
+  email          String
+  token_hash     String      @unique
+  createdAt      DateTime    @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  acceptedAt     DateTime?
+
+  @@index([publication_id, email])
 }

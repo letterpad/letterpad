@@ -14,6 +14,10 @@ import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
 import { getMatchingFields } from "@/graphql/utils/getMatchingFields";
 import { isSqliteDb } from "@/utils/utils";
+import {
+  editablePostWhere,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 export const getPosts = cache(
   async (
@@ -21,11 +25,9 @@ export const getPosts = cache(
     context: ResolverContext,
     fields: MapResult
   ): Promise<PostsResponse> => {
-    const { session, client_author_id, prisma } = context;
+    const { session, publication, publicationAccess, prisma } = context;
     const session_author_id = session?.user.id;
-    const authorId = session_author_id || client_author_id || undefined;
-
-    if (!authorId) {
+    if (!publication) {
       return {
         __typename: "UnAuthorized",
         message: "You are not authorized",
@@ -44,12 +46,17 @@ export const getPosts = cache(
       args.filters;
     const skip = page && limit ? (page - 1) * limit : 0;
     const isPage = args.filters.type === PostTypes.Page;
+    if (isPage && publicationAccess?.role === "writer") {
+      return { __typename: "PostsNode", rows: [], count: 0 };
+    }
     const status = getStatus(session?.user.id, args.filters?.status!);
     const condition: Partial<Prisma.PostFindManyArgs> = {
       where: {
         html: {},
-        banned: args.filters.banned!,
-        author_id: authorId,
+        ...(publicationAccess && session_author_id
+          ? editablePostWhere(publicationAccess, session_author_id)
+          : publicationResourceWhere(publication)),
+        banned: publicationAccess ? (args.filters.banned ?? undefined) : false,
         exclude_from_home: undefined,
         featured: args.filters?.featured!,
         status,
@@ -79,7 +86,7 @@ export const getPosts = cache(
     }
     // sqlite does not suppost search but mysql does
     if (!isSqliteDb() && condition.where?.html) {
-      condition.where.html.search = args.filters?.search
+      condition.where.html["search"] = args.filters?.search
         ?.replace(/\s\s+/g, " ")
         .replaceAll(/ /g, " & ");
     } else if (condition.where?.html) {

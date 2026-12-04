@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isInMaintenanceModeEnabled } from 'ui/dist/server.mjs';
+import {
+  getPreviewPublicationSelection,
+  PREVIEW_PUBLICATION_COOKIE,
+} from '../lib/utils/previewPublication';
 
 // export const config = { matcher: '/((?!static|.*\\..*|_next).*)' };
 
@@ -34,6 +38,30 @@ export async function middleware(request: NextRequest) {
   if (hasWwwPrefix) {
     requestUrl.host = requestUrl.host.replace('www.', '');
     return NextResponse.redirect(requestUrl.toString());
+  }
+
+  const previewSelection = getPreviewPublicationSelection(
+    process.env.LETTERPAD_PREVIEW === 'true',
+    requestUrl.toString()
+  );
+  if (previewSelection) {
+    const response = NextResponse.redirect(
+      previewSelection.redirectUrl.toString()
+    );
+    if (previewSelection.publicationId) {
+      response.cookies.set(
+        PREVIEW_PUBLICATION_COOKIE,
+        previewSelection.publicationId,
+        {
+          httpOnly: true,
+          sameSite: 'lax',
+          path: '/',
+          secure: requestUrl.protocol === 'https:',
+          maxAge: 60 * 60 * 24 * 30,
+        }
+      );
+    }
+    return response;
   }
 
   return NextResponse.rewrite(request.nextUrl, { headers: requestHeaders });

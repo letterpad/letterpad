@@ -6,8 +6,9 @@ import { EventAction, EventCategory, EventLabel, track } from "../tracking";
 
 interface Props {
   mode: "login" | "register";
+  callbackUrl?: string;
 }
-export const SocialLogin: React.VFC<Props> = ({ mode }) => {
+export const SocialLogin: React.VFC<Props> = ({ mode, callbackUrl }) => {
   const params = useSearchParams();
   const onClick = async (e: React.MouseEvent, type: "google" | "github") => {
     e.preventDefault();
@@ -25,8 +26,8 @@ export const SocialLogin: React.VFC<Props> = ({ mode }) => {
       });
       return;
     }
-    const cbUrl = params.get("callbackUrl");
-    const callback = typeof cbUrl === "string" ? cbUrl : "/posts";
+    const cbUrl = params.get("callbackUrl") || callbackUrl;
+    const callback = typeof cbUrl === "string" ? cbUrl : "/publications";
     await signIn(type, { callbackUrl: callback });
   };
   return (

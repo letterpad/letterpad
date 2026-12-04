@@ -4,17 +4,26 @@ import { cache } from "react";
 
 import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
+import {
+  editablePostWhere,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 import { getMatchingFields } from "../../utils/getMatchingFields";
 
 export const getPostsFromTag = cache(
   async (
     name: string,
-    { session, prisma, client_author_id, dataloaders }: ResolverContext,
+    {
+      session,
+      prisma,
+      publication,
+      publicationAccess,
+      dataloaders,
+    }: ResolverContext,
     fields: MapResult
   ): Promise<PostsResponse> => {
-    const authorId = session?.user.id || client_author_id;
-    if (!authorId) {
+    if (!publication) {
       return {
         __typename: "Exception",
         message: "You must be logged in to view this page",
@@ -25,10 +34,13 @@ export const getPostsFromTag = cache(
         id: true,
       },
       where: {
-        status: session?.user.id ? undefined : PostStatusOptions.Published,
-        author: {
-          id: authorId,
-        },
+        ...(publicationAccess && session?.user.id
+          ? editablePostWhere(publicationAccess, session.user.id)
+          : {
+              ...publicationResourceWhere(publication),
+              status: PostStatusOptions.Published,
+              banned: false,
+            }),
         tags: {
           some: {
             name,

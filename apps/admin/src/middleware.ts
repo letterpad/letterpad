@@ -41,12 +41,14 @@ export async function middleware(request: NextRequest) {
     }
 
     if (user?.email) {
-      if (!pathname.includes("/update/") && pathname !== "/") {
+      const onboardingExempt = pathname === "/join-publication" ||
+        pathname.startsWith("/api/") || pathname.startsWith("/publications");
+      if (!onboardingExempt && !pathname.includes("/update/") && pathname !== "/") {
         if (user.register_step === RegisterStep.ProfileInfo) {
           return NextResponse.redirect(ROOT_URL + "/update/profile-info");
         }
         if (user.register_step === RegisterStep.SiteInfo) {
-          return NextResponse.redirect(ROOT_URL + "/update/site-info");
+          return NextResponse.redirect(ROOT_URL + "/publications");
         }
       }
       if (

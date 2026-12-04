@@ -9,6 +9,7 @@ import {
 
 import { ResolverContext } from "@/graphql/context";
 import { getRootUrl } from "@/shared/getRootUrl";
+import { getPublicationSiteUrl } from "@/lib/publications";
 
 import { getSocialLink } from "./helpers";
 import { convertNotificationMetaIn } from "./utils/dbTypeCheck";
@@ -40,11 +41,9 @@ const Author: AuthorResolvers<ResolverContext> = {
     }
     return social;
   },
-  site_url: async ({ id, username }, _args, { dataloaders }) => {
-    const setting = await dataloaders.setting.load(id);
-    const host = new URL(getRootUrl()).host;
-    const site_url = setting?.site_url ?? `https://${username}.${host}`;
-    return `https://${site_url.replace(/https?:\/\//, "")}`;
+  site_url: async ({ id }, _args, { prisma }) => {
+    const owned = await prisma.publication.findUnique({ where: { owner_id: id } });
+    return owned ? getPublicationSiteUrl(prisma, owned) : undefined;
   },
   is_paid_member: async ({ id }, _args, { prisma }) => {
     const membership = await prisma.membership.findFirst({
@@ -259,6 +258,14 @@ const Mutation: MutationResolvers<ResolverContext> = {
   },
   async deleteAuthor(_root, _args, { prisma, session }) {
     if (session?.user.id) {
+      const [owned, retained] = await Promise.all([
+        prisma.publication.count({ where: { owner_id: session.user.id } }),
+        prisma.post.count({ where: { author_id: session.user.id } }),
+      ]);
+      if (owned || retained) return {
+        ok: false,
+        message: "Your account owns a publication or has retained posts. Account deletion is unavailable while that content remains.",
+      };
       await prisma.author.delete({
         where: { id: session.user.id },
       });

@@ -3,9 +3,16 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { queueSubscribeEmails } from "@/lib/redis";
+import {
+  getPublicationAccess,
+  getPublicationSiteUrl,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 interface Base {
   post_id: string;
+  publication_id: string;
+  post_author_id: string;
   author_id: string;
   to: string;
   title: string;
@@ -28,104 +35,127 @@ interface Followers extends Base {
 type Variables = Subscribers | Followers;
 
 export async function GET(request: NextRequest) {
+  if (process.env.LETTERPAD_PREVIEW === "true") {
+    return NextResponse.json({ success: false, disabled: true });
+  }
+  const secret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!secret || authHeader !== `Bearer ${secret}`) {
     return new Response("Unauthorized", {
       status: 401,
     });
   }
 
-  const authors = await prisma.author.findMany({
-    include: {
-      posts: {
+  const publications = await prisma.publication.findMany({
+    select: { id: true, name: true, slug: true, owner_id: true },
+  });
+  const variables: Record<string, Variables[]> = {};
+
+  for (const publication of publications) {
+    const [posts, subscribers, setting, siteUrl] = await Promise.all([
+      prisma.post.findMany({
         where: {
+          ...publicationResourceWhere(publication),
           status: PostStatusOptions.Published,
           mail_status: MailStatus.Active,
         },
-      },
-      subscribers: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          excerpt: true,
+          sub_title: true,
+          cover_image: true,
+          author_id: true,
+          author: {
+            select: {
+              id: true,
+              name: true,
+              followers: { select: { follower_id: true } },
+            },
+          },
+        },
+      }),
+      prisma.subscriber.findMany({
         where: {
+          ...publicationResourceWhere(publication),
           verified: true,
         },
-      },
-      followers: {
-        include: {},
-      },
-      setting: {
-        select: {
-          site_url: true,
-          site_title: true,
-        },
-      },
-    },
-  });
+        select: { id: true, email: true },
+      }),
+      prisma.setting.findFirst({
+        where: publicationResourceWhere(publication),
+        select: { site_title: true },
+      }),
+      getPublicationSiteUrl(prisma, publication),
+    ]);
 
-  const followerIds = Array.from(
-    new Set(
-      authors
-        .map((author) =>
-          author.followers.map((follower) => follower.follower_id)
+    const followerIds = Array.from(
+      new Set(
+        posts.flatMap(
+          (post) =>
+            post.author?.followers.map((follower) => follower.follower_id) ?? []
         )
-        .flat()
-    )
-  );
-  const followers = await prisma.author.findMany({
-    select: {
-      email: true,
-      id: true,
-      name: true,
-    },
-    where: {
-      id: {
-        in: followerIds,
-      },
-    },
-  });
+      )
+    );
+    const followers = followerIds.length
+      ? await prisma.author.findMany({
+          select: { email: true, id: true, name: true },
+          where: { id: { in: followerIds } },
+        })
+      : [];
+    const followersMap = new Map(
+      followers.map((follower) => [follower.id, follower])
+    );
 
-  const followersMap = followers.reduce(
-    (acc, obj) => {
-      acc[obj.id] = obj;
-      return acc;
-    },
-    {} as Record<number, (typeof followers)[0]>
-  );
+    for (const post of posts) {
+      const writer = post.author;
+      if (!writer?.name) continue;
+      const access = await getPublicationAccess(
+        prisma,
+        post.author_id,
+        publication.id
+      );
+      if (!access) continue;
 
-  const variables: Record<number, Variables[]> = [];
-  authors.forEach((author) => {
-    author.posts.forEach((post) => {
       if (!variables[post.id]) variables[post.id] = [];
-      author.subscribers.forEach((subscriber) => {
+      const common = {
+        post_id: post.id,
+        publication_id: publication.id,
+        post_author_id: writer.id,
+        title: post.title,
+        author_name: writer.name,
+        cover_image: post.cover_image,
+        excerpt: post.excerpt || post.sub_title,
+        site_title: setting?.site_title || publication.name,
+        link: new URL(`/post/${post.slug}`, `${siteUrl}/`).href,
+      };
+
+      subscribers.forEach((subscriber) => {
         variables[post.id].push({
-          author_id: author.id,
-          post_id: post.id,
+          ...common,
+          // Unsubscribe ownership stays with the publication owner.
+          author_id: publication.owner_id,
           to: subscriber.email,
           subscriber_id: subscriber.id,
-          title: post.title,
-          author_name: author.name,
-          cover_image: post.cover_image,
-          excerpt: post.excerpt ?? post.sub_title,
-          site_title: author.setting?.site_title!,
-          link: new URL(`/post/${post.slug}`, author.setting?.site_url).href,
           __typename: "Subscribers",
         });
       });
-      author.followers.forEach((follower) => {
+
+      for (const follower of writer.followers) {
+        const followerAuthor = followersMap.get(follower.follower_id);
+        if (!followerAuthor) continue;
         variables[post.id].push({
-          follower_name: followersMap[follower.follower_id].name,
-          author_id: author.id,
-          post_id: post.id,
-          to: followersMap[follower.follower_id].email,
-          title: post.title,
-          author_name: author.name,
-          cover_image: post.cover_image,
-          excerpt: post.excerpt ?? post.sub_title,
-          site_title: author.setting?.site_title!,
-          link: new URL(`/post/${post.slug}`, author.setting?.site_url).href,
+          ...common,
+          // Followers and their unsubscribe identity remain writer-specific.
+          author_id: writer.id,
+          follower_name: followerAuthor.name || "Reader",
+          to: followerAuthor.email,
           __typename: "Followers",
         });
-      });
-    });
-  });
+      }
+    }
+  }
 
   await Promise.all(
     Object.keys(variables).map(async (post_id) => {

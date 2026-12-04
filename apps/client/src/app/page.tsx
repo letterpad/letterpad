@@ -53,7 +53,13 @@ export default async function Home() {
 
   return (
     <>
-      <Navbar settings={settings} isHome={true} me={me} PreHeader={PreHeader} />
+      <Navbar
+        settings={settings}
+        publication={data.publication}
+        isHome={true}
+        me={me}
+        PreHeader={PreHeader}
+      />
       <StructuredData data={jsonLd} />
       <div>
         <SectionContainer>

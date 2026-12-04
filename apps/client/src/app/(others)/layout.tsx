@@ -15,7 +15,11 @@ const Layout = async ({ children }) => {
   }
   return (
     <>
-      <Navbar settings={data.settings} me={data.me} />
+      <Navbar
+        settings={data.settings}
+        publication={data.publication}
+        me={data.me}
+      />
       {children}
     </>
   );

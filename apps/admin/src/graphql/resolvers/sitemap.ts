@@ -3,18 +3,22 @@ import { PostStatusOptions, QueryResolvers } from "letterpad-graphql";
 import { prisma } from "@/lib/prisma";
 
 import { ResolverContext } from "@/graphql/context";
+import {
+  defaultPublicationSiteUrl,
+  getPublicationSiteUrl,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 const Query: QueryResolvers<ResolverContext> = {
-  feed: async (_root, _args, { client_author_id, prisma, session }) => {
-    const id = client_author_id || session?.user.id;
-    if (!id)
+  feed: async (_root, _args, { publication, prisma }) => {
+    if (!publication)
       return { __typename: "FeedError", message: "Author Id not found" };
     const setting = await prisma.setting.findFirst({
-      where: { author: { id } },
+      where: publicationResourceWhere(publication),
     });
     if (!setting)
       return { __typename: "FeedError", message: "Author not found" };
-    const siteUrl = setting?.site_url;
+    const siteUrl = await getPublicationSiteUrl(prisma, publication);
     const posts = await prisma.post.findMany({
       select: {
         updatedAt: true,
@@ -34,7 +38,11 @@ const Query: QueryResolvers<ResolverContext> = {
           },
         },
       },
-      where: { author: { id }, status: PostStatusOptions.Published },
+      where: {
+        ...publicationResourceWhere(publication),
+        status: PostStatusOptions.Published,
+        banned: false,
+      },
       orderBy: { updatedAt: "desc" },
     });
 
@@ -53,37 +61,30 @@ const Query: QueryResolvers<ResolverContext> = {
     return { message: "", rows, __typename: "Feed" };
   },
   sitemaps: async (_root, _args) => {
-    const subdomains = await prisma.author.findMany({
-      select: {
-        username: true,
-        last_seen: true,
+    const publications = await prisma.publication.findMany({
+      include: {
+        owner: { select: { last_seen: true } },
+        setting: { select: { site_url: true } },
       },
     });
-    const rows = subdomains
-      .filter(({ username }) => isValidUrl(`https://${username}.letterpad.app`))
-      .map(({ username, last_seen }) => {
-        return {
-          route: `https://${username}.letterpad.app/sitemap.xml`,
-          lastmod: last_seen
-            ? new Date(last_seen).toISOString()
-            : new Date().toISOString(),
-          priority: 1,
-          changefreq: "daily",
-        };
-      });
+    const rows = publications.map(({ slug, setting, owner }) => ({
+      route: `${setting?.site_url?.replace(/\/$/, "") || defaultPublicationSiteUrl(slug)}/sitemap.xml`,
+      lastmod: (owner.last_seen ?? new Date()).toISOString(),
+      priority: 1,
+      changefreq: "daily",
+    }));
     return { message: "", rows, __typename: "SiteMapList" };
   },
-  sitemap: async (_root, _args, { client_author_id, prisma, session }) => {
-    const id = client_author_id || session?.user.id;
-    if (!id)
+  sitemap: async (_root, _args, { publication, prisma }) => {
+    if (!publication)
       return { __typename: "SiteMapError", message: "Author Id not found" };
     const setting = await prisma.setting.findFirst({
-      where: { author: { id } },
+      where: publicationResourceWhere(publication),
     });
     if (!setting)
       return { __typename: "SiteMapError", message: "Author not found" };
 
-    const siteUrl = setting?.site_url;
+    const siteUrl = await getPublicationSiteUrl(prisma, publication);
     const posts = await prisma.post.findMany({
       select: {
         updatedAt: true,
@@ -91,7 +92,11 @@ const Query: QueryResolvers<ResolverContext> = {
         slug: true,
         type: true,
       },
-      where: { author: { id }, status: PostStatusOptions.Published },
+      where: {
+        ...publicationResourceWhere(publication),
+        status: PostStatusOptions.Published,
+        banned: false,
+      },
       orderBy: { updatedAt: "desc" },
     });
 
@@ -121,12 +126,3 @@ const Query: QueryResolvers<ResolverContext> = {
   },
 };
 export default { Query };
-
-const isValidUrl = (urlString: string) => {
-  try {
-    new URL(urlString);
-  } catch (error) {
-    return false;
-  }
-  return true;
-};

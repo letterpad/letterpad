@@ -24,8 +24,8 @@ function load(relative, overrides = {}) {
       Object.hasOwn(overrides, name)
         ? overrides[name]
         : name === "@/lib/email-address"
-        ? load("src/lib/email-address.ts").exports
-        : require(name),
+          ? load("src/lib/email-address.ts").exports
+          : require(name),
     process: {
       env: { SES_SNS_TOPIC_ARN: "arn:aws:sns:eu-west-1:123456789012:feedback" },
     },
@@ -514,13 +514,30 @@ test("subscriber cron acknowledges suppressed mail and does not send/retry it on
     "@/lib/prisma": {
       prisma: {
         post: {
-          findMany: async () => (active ? [{ id: "post-1" }] : []),
+          findMany: async () =>
+            active
+              ? [
+                  {
+                    id: "post-1",
+                    author_id: "author-1",
+                    publication_id: null,
+                    author: { id: "author-1", name: "Writer" },
+                  },
+                ]
+              : [],
           updateMany: async () => {
             active = false;
             return { count: 1 };
           },
         },
       },
+    },
+    "@/lib/publications": {
+      getPublicationAccess: async () => ({
+        id: "publication-1",
+        owner_id: "author-1",
+        role: "owner",
+      }),
     },
     "@/lib/redis": {
       getQueuedSubscriberEmails: async () => queued,

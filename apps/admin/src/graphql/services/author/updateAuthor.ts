@@ -7,21 +7,16 @@ import {
   Role,
 } from "letterpad-graphql";
 
-import { onBoardUser } from "@/components/onboard";
-
 import { ResolverContext } from "@/graphql/context";
 import { enqueueEmailAndSend } from "@/graphql/mail/enqueueEmailAndSend";
 import { mapAuthorToGraphql } from "@/graphql/resolvers/mapper";
 import { EmailTemplates } from "@/graphql/types";
-import { getRootUrl } from "@/shared/getRootUrl";
 import { sanitizeUsername } from "@/shared/utils";
 import { generateAvailableUsername } from "./generateUsername";
 
 interface InputAuthorForDb extends Omit<InputAuthor, "social"> {
   social: string;
 }
-
-const hostname = new URL(getRootUrl()).hostname;
 
 export const updateAuthor = async (
   args: MutationUpdateAuthorArgs,
@@ -37,16 +32,16 @@ export const updateAuthor = async (
     session.user.role === Role.Admin &&
     typeof args.author.favourite !== "undefined";
 
-  const exisitingAuthor = await prisma.author.findFirst({
+  const existingAuthor = await prisma.author.findFirst({
     where: {
       id: session.user.id,
     },
-    include: {
-      setting: true,
-    },
   });
 
-  if (exisitingAuthor && isFavourite) {
+  if (!existingAuthor)
+    return { __typename: "NotFound", message: "Author not found" };
+
+  if (isFavourite) {
     await prisma.author.update({
       where: {
         id: args.author.id,
@@ -58,7 +53,7 @@ export const updateAuthor = async (
     return {
       __typename: "Author",
       ...mapAuthorToGraphql({
-        ...exisitingAuthor,
+        ...existingAuthor,
         favourite: args.author.favourite!,
       }),
     };
@@ -69,15 +64,16 @@ export const updateAuthor = async (
       username: args.author.username?.toLowerCase(),
     } as InputAuthorForDb & {
       verified?: boolean;
+      emailVerified?: Date | null;
     };
     if (
       !dataToUpdate.username &&
       dataToUpdate.name &&
-      exisitingAuthor.register_step === RegisterStep.ProfileInfo
+      existingAuthor.register_step === RegisterStep.ProfileInfo
     ) {
       dataToUpdate.username = await generateAvailableUsername(
         dataToUpdate.name,
-        exisitingAuthor.email
+        existingAuthor.email
       );
     }
     const newEmail =
@@ -131,6 +127,7 @@ export const updateAuthor = async (
         };
       }
       dataToUpdate.verified = false;
+      dataToUpdate.emailVerified = null;
     }
     const { id: _id, ...data } = dataToUpdate as Prisma.AuthorUpdateInput;
     const author = await prisma.author.update({
@@ -138,39 +135,10 @@ export const updateAuthor = async (
       where: { id: session.user.id },
     });
 
-    //@todo:the date difference is to make sure users dont receive another email.
-    // remove this after 2023-06-06
-    if (
-      dataToUpdate.register_step === RegisterStep.Registered &&
-      exisitingAuthor?.register_step !== RegisterStep.Registered &&
-      exisitingAuthor?.createdAt
-    ) {
-      try {
-        await onBoardUser(author.id);
-      } catch (error) {
-        // Signup completion must succeed even if the welcome post or email fails.
-        // eslint-disable-next-line no-console
-        console.error("Could not finish welcome setup", error);
-      }
-    }
-
     if (newEmail) {
       await enqueueEmailAndSend({
         template_id: EmailTemplates.VerifyChangedEmail,
         author_id: author.id,
-      });
-    }
-    if (
-      args.author.username &&
-      exisitingAuthor?.setting?.site_url.includes(hostname)
-    ) {
-      await prisma.setting.update({
-        data: {
-          site_url: `https://${args.author.username}.${hostname}`,
-        },
-        where: {
-          author_id: author.id,
-        },
       });
     }
     return {

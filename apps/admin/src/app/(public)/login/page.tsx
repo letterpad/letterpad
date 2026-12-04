@@ -16,7 +16,7 @@ const Login = () => {
 
   return (
     <div className="bg-white dark:bg-gray-900 flex justify-center  flex-1">
-      <AuthForm source={source} className="!max-w-lg p-8" view="login" />
+      <AuthForm source={source} callbackUrl={params.get("callbackUrl") || undefined} className="!max-w-lg p-8" view="login" />
     </div>
   );
 };

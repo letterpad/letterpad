@@ -5,6 +5,7 @@ import {
 } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { interactionPostWhere } from "@/lib/publication-interactions";
 
 import { convertNotificationMetaIn } from "./utils/dbTypeCheck";
 
@@ -34,7 +35,9 @@ const Commenter: CommenterResolvers<ResolverContext> = {
 };
 
 const Query: QueryResolvers<ResolverContext> = {
-  async comments(_root, args, { prisma }) {
+  async comments(_root, args, context) {
+    const { prisma } = context;
+    if (!await prisma.post.findFirst({ where: { AND: [{ id: args.post_id }, interactionPostWhere(context)] }, select: { id: true } })) return [];
     const comments = await prisma.comment.findMany({
       where: {
         post: {
@@ -59,29 +62,36 @@ const Query: QueryResolvers<ResolverContext> = {
 };
 
 const Mutation: MutationResolvers<ResolverContext> = {
-  async deleteComment(_root, { comment_id }, { prisma, session }) {
+  async deleteComment(_root, { comment_id }, context) {
+    const { prisma } = context;
+    const session = context.session ?? context.clientSession;
     if (!session?.user.id) {
       return false;
     }
 
-    await prisma.comment.delete({
-      where: {
-        id: comment_id,
-      },
-    });
-
-    return true;
+    const result = await prisma.comment.deleteMany({ where: {
+      id: comment_id, author_id: session.user.id, replies: { none: {} },
+      post: interactionPostWhere(context),
+    } });
+    return result.count > 0;
   },
   async createComment(
     _root,
     { parent_id, content, post_id },
-    { prisma, session: adminSession, clientSession }
+    context
   ) {
+    const { prisma, session: adminSession, clientSession } = context;
     const session = adminSession ?? clientSession;
     if (!session?.user.id) {
       return {
+        __typename: "CommentError",
         message: "You must be logged in to comment",
       };
+    }
+    const visible = await prisma.post.findFirst({ where: { AND: [{ id: post_id }, interactionPostWhere(context)] }, select: { id: true } });
+    if (!visible || !content.trim()) return { __typename: "CommentError", message: "Post unavailable or comment empty" };
+    if (parent_id && !await prisma.comment.findFirst({ where: { id: parent_id, post_id }, select: { id: true } })) {
+      return { __typename: "CommentError", message: "Reply must belong to this post" };
     }
     const parent = parent_id
       ? {
@@ -165,6 +175,7 @@ const Mutation: MutationResolvers<ResolverContext> = {
 
     if (!comment) {
       return {
+        __typename: "CommentError",
         message: "Comment not found",
       };
     }
@@ -175,23 +186,25 @@ const Mutation: MutationResolvers<ResolverContext> = {
     };
   },
 
-  async updateComment(_root, args, { prisma, session }) {
+  async updateComment(_root, args, context) {
+    const { prisma } = context;
+    const session = context.session ?? context.clientSession;
     if (!session?.user.id) {
       return {
+        __typename: "CommentError",
         message: "You must be logged in to comment",
       };
     }
-    const updatedComment = await prisma.comment.update({
-      where: {
-        id: args.comment_id,
-      },
+    const updatedComment = await prisma.comment.updateMany({
+      where: { id: args.comment_id, author_id: session.user.id, post: interactionPostWhere(context) },
       data: {
         content: args.content,
       },
     });
+    if (!updatedComment.count) return { __typename: "CommentError", message: "Comment unavailable" };
     const comment = await prisma.comment.findUnique({
       where: {
-        id: updatedComment.id,
+        id: args.comment_id,
       },
       include: {
         replies: {
@@ -205,11 +218,12 @@ const Mutation: MutationResolvers<ResolverContext> = {
 
     if (!comment) {
       return {
+        __typename: "CommentError",
         message: "Comment not found",
       };
     }
 
-    return comment;
+    return { ...comment, __typename: "Comment" };
   },
 };
 export default { Query, Mutation, Commenter };

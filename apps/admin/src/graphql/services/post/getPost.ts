@@ -1,4 +1,3 @@
-import { MapResult } from "graphql-fields-list";
 import {
   PostResponse,
   PostStatusOptions,
@@ -8,97 +7,81 @@ import { cache } from "react";
 
 import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
-import { getMatchingFields as getMatchingPostFields } from "@/graphql/utils/getMatchingFields";
+import { readPostPreview } from "@/lib/post-preview";
+import {
+  editablePostWhere,
+  getPublicationAccess,
+  publicationResourceWhere,
+} from "@/lib/publications";
+
+const postNotFound = {
+  __typename: "NotFound",
+  message: "Post was not found",
+} as const;
 
 export const getPost = cache(
   async (
     args: QueryPostArgs,
-    { prisma, session, client_author_id, dataloaders }: ResolverContext,
-    fields: MapResult
+    context: ResolverContext
   ): Promise<PostResponse> => {
-    const callSource = client_author_id ? "client" : "server";
-    const session_author_id = session?.user.id;
-
+    const { prisma, session, publication, publicationAccess } = context;
     if (!args.filters) {
       return {
         __typename: "InvalidArguments",
-        message: "Arguments { filters: {...} } are required}",
+        message: "Arguments { filters: {...} } are required",
       };
     }
-
-    const authorId = session_author_id || client_author_id;
-    if (!authorId) {
-      return {
-        __typename: "NotFound",
-        message: "No author found to query the post",
-      };
-    }
-
     const { previewHash, id, slug } = args.filters;
+    if (!publication) return postNotFound;
 
     if (previewHash) {
-      const postId = previewHash;
-      if (postId) {
-        const post = await prisma.post.findFirst({
-          where: { id: postId, author_id: authorId },
-        });
-        if (post) {
-          const preview = mapPostToGraphql(post, callSource);
-          return {
-            ...preview,
-            html: preview.html_draft ?? preview.html ?? "",
-            __typename: "Post",
-          };
-        }
-      }
-
-      return {
-        __typename: "NotFound",
-        message: "Post was not found",
-      };
-    }
-
-    if (id) {
-      const selections = getMatchingPostFields(fields);
-      const post = await dataloaders
-        .post([...selections, "author_id"])
-        .load(id);
-      if (post) {
-        if (session_author_id && post?.author_id !== session_author_id) {
-          return {
-            __typename: "NotFound",
-            message: "Post was not found",
-          };
-        }
-        return {
-          ...mapPostToGraphql(post, callSource),
-          __typename: "Post",
-        };
-      }
-
-      return {
-        __typename: "NotFound",
-        message: "Post was not found",
-      };
-    }
-
-    if (slug) {
+      const preview = readPostPreview(previewHash);
+      if (!preview || preview.publicationId !== publication.id)
+        return postNotFound;
+      const issuer = await getPublicationAccess(
+        prisma,
+        preview.issuedBy,
+        publication.id
+      );
+      if (!issuer) return postNotFound;
+      // An active, authenticated writer can't use a teammate's preview link
+      // to read a draft outside their editorial permissions.
+      const editor =
+        session?.user.id && publicationAccess
+          ? editablePostWhere(publicationAccess, session.user.id)
+          : {};
       const post = await prisma.post.findFirst({
         where: {
-          author_id: client_author_id!,
-          status: PostStatusOptions.Published,
-          slug: slug?.split("/").pop(),
+          AND: [editablePostWhere(issuer, preview.issuedBy), editor],
+          id: preview.postId,
+          status: { not: PostStatusOptions.Trashed },
         },
       });
-      if (post) {
-        return { ...mapPostToGraphql(post, callSource), __typename: "Post" };
-      }
-      return {
-        __typename: "NotFound",
-        message: "Post was not found",
-      };
+      if (!post) return postNotFound;
+      const mapped = mapPostToGraphql(
+        post,
+        publicationAccess ? "server" : "client"
+      );
+      return { ...mapped, html: mapped.html_draft ?? mapped.html ?? "" };
     }
 
-    return { __typename: "NotFound", message: "Post not found" };
+    if (!id && !slug) return postNotFound;
+    const where =
+      publicationAccess && session?.user.id
+        ? editablePostWhere(publicationAccess, session.user.id)
+        : {
+            ...publicationResourceWhere(publication),
+            status: PostStatusOptions.Published,
+            banned: false,
+          };
+    const post = await prisma.post.findFirst({
+      where: {
+        ...where,
+        id: id ?? undefined,
+        slug: id ? undefined : slug?.split("/").pop(),
+      },
+    });
+    if (!post) return postNotFound;
+    return mapPostToGraphql(post, publicationAccess ? "server" : "client");
   }
 );

@@ -13,7 +13,6 @@ import { basePath } from "@/constants";
 import { getRootUrl } from "@/shared/getRootUrl";
 import { parentSessionId, revokeClientSessions } from "@/lib/clientSso";
 import { generateAvailableUsername } from "@/graphql/services/author/generateUsername";
-import { ensureAuthorSetting } from "@/graphql/services/setting/ensureSetting";
 
 import { isBlackListed } from "./blacklist";
 import { sendMail } from "../../../graphql/mail/sendMail";
@@ -90,7 +89,7 @@ export const options = (req?: NextApiRequest): NextAuthOptions => ({
       const username =
         author.username ||
         (await generateAvailableUsername(author.name, author.email));
-      const updatedAuthor = await prisma.author.update({
+      await prisma.author.update({
         where: { email: user.email },
         data: {
           avatar: author?.avatar ?? user.image,
@@ -103,27 +102,28 @@ export const options = (req?: NextApiRequest): NextAuthOptions => ({
           },
         },
       });
-      await ensureAuthorSetting(updatedAuthor.id);
     },
   },
 
   callbacks: {
     async jwt({ token, user, trigger, session }) {
-      if (trigger === "update") {
-        return {
-          ...token,
-          ...session,
-          sub: token.sub,
-          ssoSessionId: token.ssoSessionId,
-        };
-      }
-      if (user?.email) {
-        token.ssoSessionId = randomUUID();
+      if (user?.email || trigger === "update" || token.register_step === RegisterStep.SiteInfo) {
+        // Session updates are client input. Refresh profile and roles from the
+        // database rather than allowing a browser to assign its own role.
+        const email = user?.email || token.email;
+        if (user?.email) token.ssoSessionId = randomUUID();
         const author = await prisma.author.findUnique({
-          where: { email: user.email },
-          include: { role: true, membership: true },
+          where: { email: email as string },
+          include: { role: true, membership: true, owned_publication: { select: { id: true } } },
         });
         if (author) {
+          // Legacy site onboarding is satisfied by the migrated publication.
+          // Refresh old sessions too, so selecting that publication can open
+          // the dashboard instead of returning to the retired site-info step.
+          if (author.register_step === RegisterStep.SiteInfo && author.owned_publication) {
+            await prisma.author.update({ where: { id: author.id }, data: { register_step: RegisterStep.Registered } });
+            author.register_step = RegisterStep.Registered;
+          }
           token.id = author.id;
           token.email = author.email;
           token.username = author.username;
@@ -149,6 +149,8 @@ export const options = (req?: NextApiRequest): NextAuthOptions => ({
       return session;
     },
     async signIn({ user }) {
+      if (process.env.LETTERPAD_PREVIEW === "true" &&
+          !user.email?.toLowerCase().endsWith("@example.test")) return false;
       if (user.email) {
         if (isBlackListed(user.email)) {
           return false;
