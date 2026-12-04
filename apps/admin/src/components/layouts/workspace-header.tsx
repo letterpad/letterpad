@@ -33,6 +33,9 @@ export function WorkspacePageHeader({
   return target ? (
     createPortal(header, target)
   ) : (
-    <div className="sr-only">{header}</div>
+    <div className="sr-only">
+      <h1>{title}</h1>
+      {children}
+    </div>
   );
 }
