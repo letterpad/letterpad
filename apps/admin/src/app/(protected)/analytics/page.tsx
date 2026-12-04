@@ -11,7 +11,7 @@ import { InferGetServerSidePropsType } from "next";
 import { FC, useEffect, useMemo, useState } from "react";
 import { Bar, Pie } from "react-chartjs-2";
 import { Content, useTheme } from "ui/dist/index.mjs";
-import { Image, PageHeader } from "ui/dist/isomorphic.mjs"; // removed isomorphic;
+import { Image } from "ui/dist/isomorphic.mjs";
 import "chartjs-adapter-dayjs-4/dist/chartjs-adapter-dayjs-4.esm";
 
 import {
@@ -21,6 +21,7 @@ import {
   TotalStats,
 } from "@/components/analytics";
 import { getDateRanges } from "@/components/analytics/utils";
+import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header"; // removed isomorphic;
 import { UpgradeBanner } from "@/components/upgrade-plan-banner";
 
 import { SessionData } from "@/graphql/types";

@@ -1,14 +1,13 @@
-import { PageHeader } from "ui/dist/isomorphic.mjs";
-
 import { Content } from "@/components/client-wrapper";
+import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header";
 import { UpgradeBanner } from "@/components/upgrade-plan-banner/upgrade-banner";
+
+import { Feature } from "@/app/(protected)/domain-mapping/_feature";
+import { ManagedDomain } from "@/app/(protected)/domain-mapping/_feature/components/managed-domain";
 import {
   managedDomainMessage,
   usesManagedDomains,
 } from "@/graphql/services/domain/provider";
-
-import { Feature } from "@/app/(protected)/domain-mapping/_feature";
-import { ManagedDomain } from "@/app/(protected)/domain-mapping/_feature/components/managed-domain";
 
 interface Props {
   readOnly: boolean;

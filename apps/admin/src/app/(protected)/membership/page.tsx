@@ -7,7 +7,8 @@ import { useSession } from "next-auth/react";
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { IoIosInformationCircleOutline } from "react-icons/io";
 import { Content, TablePlaceholder } from "ui/dist/index.mjs";
-import { PageHeader } from "ui/dist/isomorphic.mjs";
+
+import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header";
 
 import { SessionData } from "@/graphql/types";
 

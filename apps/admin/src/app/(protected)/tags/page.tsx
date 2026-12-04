@@ -1,4 +1,4 @@
-import { PageHeader } from "ui/dist/isomorphic.mjs";
+import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header";
 
 import { Feature } from "./_feature";
 

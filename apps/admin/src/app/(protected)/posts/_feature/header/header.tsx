@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { MouseEvent, ReactNode, useState } from "react";
 import { BiPlus } from "react-icons/bi";
 import { Button, Modal } from "ui/dist/index.mjs";
-import { PageHeader } from "ui/dist/isomorphic.mjs";
 
 import { useIsPaidMember } from "@/hooks/useIsPaidMember";
 
+import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header";
 import { UpgradeLabel } from "@/components/upgrade-plan-banner";
 
 import { DEFAULT_FILTERS } from "@/constants";
