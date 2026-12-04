@@ -1,6 +1,10 @@
+import { notFound } from 'next/navigation';
+
 import { getPreviewData } from '@/data';
 
-import Custom404 from '@/app/not-found';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const metadata = { robots: { index: false, follow: false } };
 
 interface PreviewPostLayoutProps {
   children?: React.ReactNode;
@@ -15,7 +19,7 @@ export default async function PostPageLayout({
 }: PreviewPostLayoutProps) {
   const data = await getPreviewData(params.hash);
   if (!data?.post || !data?.settings || !data?.me) {
-    return <Custom404 />;
+    notFound();
   }
 
   if (data.post.html?.includes('letterpad-katex')) {

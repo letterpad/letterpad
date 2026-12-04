@@ -4,6 +4,7 @@ import { useTheme } from "ui/dist/index.mjs";
 
 import { Dropdown } from "@/components/dropdown/dropdown";
 
+import { getPostPreviewUrl } from "@/shared/postPreviewUrl";
 import { EventAction, EventCategory, EventLabel, track } from "@/track";
 
 interface Props {
@@ -19,13 +20,15 @@ export const QuickMenu: FC<Props> = ({
   id,
 }) => {
   const { toggleTheme } = useTheme();
+  const previewUrl = getPostPreviewUrl(siteUrl, id);
   const openPreview = () => {
+    if (!previewUrl) return;
     track({
       eventAction: EventAction.Click,
       eventCategory: EventCategory.Settings,
       eventLabel: EventLabel.Preview,
     });
-    window.open(siteUrl + "/preview/" + id);
+    window.open(previewUrl, "_blank", "noopener,noreferrer");
   };
   return (
     <div className="flex items-center gap-6">
@@ -43,7 +46,7 @@ export const QuickMenu: FC<Props> = ({
             name: "Preview",
             onClick: openPreview,
             icon: IoEyeOutline,
-            hidden: !showPreview,
+            hidden: !showPreview || !previewUrl,
           },
           {
             name: "Switch Theme",
