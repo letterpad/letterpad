@@ -31,7 +31,7 @@ const CaptionedImage = Node.create({
   draggable: true,
   content: "inline*",
   addAttributes() {
-    return Object.fromEntries(
+    const attributes = Object.fromEntries(
       Object.keys(imageAttributes).map((name) => [
         name,
         {
@@ -39,8 +39,17 @@ const CaptionedImage = Node.create({
           parseHTML: (element: HTMLElement) =>
             element.querySelector("img")?.getAttribute(name) ?? null,
         },
-      ])
+      ]),
     );
+    return {
+      ...attributes,
+      figureClass: {
+        default: null,
+        rendered: false,
+        parseHTML: (element: HTMLElement) =>
+          element.className.trim() === "image" ? element.className : null,
+      },
+    };
   },
   parseHTML: () => [
     {
@@ -52,8 +61,9 @@ const CaptionedImage = Node.create({
       contentElement: "figcaption",
     },
   ],
-  renderHTML: ({ HTMLAttributes }) => [
+  renderHTML: ({ node, HTMLAttributes }) => [
     "figure",
+    node.attrs.figureClass ? { class: node.attrs.figureClass } : {},
     ["img", HTMLAttributes],
     ["figcaption", 0],
   ],
@@ -138,6 +148,6 @@ export function comparableHtml(html: string): string {
   return JSON.stringify(
     Array.from(template.content.childNodes)
       .filter((node) => node.nodeType !== 3 || node.textContent?.trim())
-      .map(encode)
+      .map(encode),
   );
 }
