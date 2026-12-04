@@ -1,7 +1,7 @@
 import { PostsFilters, PostStatusOptions, SortBy } from "letterpad-graphql";
 import { useHomeQueryQuery } from "letterpad-graphql/hooks";
 import { useEffect, useState } from "react";
-import { FiFilter } from "react-icons/fi";
+import { FiChevronDown, FiFilter } from "react-icons/fi";
 import {
   Button,
   DropdownMenuCheckboxes,
@@ -211,10 +211,14 @@ export const Filters = ({
               className="workspace-status-filter gap-2 !h-10"
             >
               <FiFilter aria-hidden="true" />
-              Status
+              <span>Status</span>
               {!!filters.status?.length && (
                 <span>({filters.status.length})</span>
               )}
+              <FiChevronDown
+                className="workspace-dropdown-caret"
+                aria-hidden="true"
+              />
             </Button>
           }
         />

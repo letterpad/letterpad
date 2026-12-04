@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 interface Props {
@@ -12,7 +13,13 @@ export const Brand = ({ siteName, onNavigate }: Props) => (
     className="workspace-brand"
     onClick={onNavigate}
   >
-    <span className="workspace-brand-name">Letterpad</span>
+    <Image
+      className="workspace-brand-logo"
+      src="/logo/logo-full.png"
+      alt="Letterpad"
+      width={144}
+      height={36}
+    />
     {siteName && <span className="workspace-site-name">{siteName}</span>}
   </Link>
 );
