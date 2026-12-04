@@ -9,8 +9,8 @@ import { isPostgresDb } from "@/utils/utils";
 
 import { storyDescription, storyImages } from "./cover-content";
 import type { UnsplashCoverPhoto } from "./cover-photo";
-import { getWeeklyArticleReaders } from "./ga-weekly-readers";
 import { formatReadingTime } from "./reading-time";
+import { getWeeklyArticleReaders } from "./stored-weekly-readers";
 import { rankWeeklyIds } from "./weekly-readers";
 
 const storySelect = {
