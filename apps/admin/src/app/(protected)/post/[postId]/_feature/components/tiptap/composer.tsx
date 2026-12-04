@@ -43,6 +43,9 @@ export default function Composer(props: ComposerProps) {
   const [wordCount, setWordCount] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [insertTop, setInsertTop] = useState(0);
+  const [hasSelection, setHasSelection] = useState(false);
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [menuElement, setMenuElement] = useState<HTMLDivElement | null>(null);
@@ -75,18 +78,52 @@ export default function Composer(props: ComposerProps) {
     const element = document.createElement("div");
     element.className = "lp-tools lp-bubble";
     element.setAttribute("aria-label", "Selection formatting");
+    element.setAttribute("role", "group");
+    element.addEventListener("mousedown", (event) => event.preventDefault());
     setMenuElement(element);
   }, []);
   useEffect(() => {
     if (!editor || !menuElement || dialog) return;
     const pluginKey = "letterpadFormatMenu";
     editor.registerPlugin(
-      BubbleMenuPlugin({ editor, element: menuElement, pluginKey })
+      BubbleMenuPlugin({
+        editor,
+        element: menuElement,
+        pluginKey,
+        options: { strategy: "fixed", shift: { padding: 8 } },
+      })
     );
     return () => {
       if (!editor.isDestroyed) editor.unregisterPlugin(pluginKey);
     };
   }, [editor, menuElement, dialog]);
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!editor || !surface) return;
+
+    const positionInsert = () => {
+      const { selection } = editor.state;
+      const { $from } = selection;
+      const block = $from.depth ? editor.view.nodeDOM($from.before()) : null;
+      const anchor =
+        block instanceof HTMLElement ? block : editor.view.dom.firstElementChild;
+      setHasSelection(!selection.empty);
+      if (anchor) {
+        setInsertTop(
+          anchor.getBoundingClientRect().top - surface.getBoundingClientRect().top
+        );
+      }
+    };
+    const observer = new ResizeObserver(positionInsert);
+    observer.observe(surface);
+    editor.on("transaction", positionInsert);
+    positionInsert();
+    return () => {
+      observer.disconnect();
+      editor.off("transaction", positionInsert);
+    };
+  }, [editor]);
+
   useEffect(() => {
     if (!selectedImages?.length || !editor || !safe.current) return;
     editor
@@ -330,126 +367,20 @@ export default function Composer(props: ComposerProps) {
       id="main-editor"
       onKeyDown={(event) => {
         if (
+          !event.nativeEvent.isComposing &&
           event.key === "/" &&
           event.target instanceof HTMLElement &&
           event.target.closest(".tiptap") &&
+          editor.state.selection.empty &&
+          editor.state.selection.$from.parent.type.name === "paragraph" &&
           editor.state.selection.$from.parent.content.size === 0
         ) {
           event.preventDefault();
+          setError("");
           setExpanded(true);
         }
       }}
     >
-      <div className="lp-tools" role="group" aria-label="Post formatting">
-        {formatting()}
-        <span className="lp-divider" />
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 2 }).run()
-          }
-        >
-          H2
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        >
-          List
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        >
-          Quote
-        </button>
-        <button
-          type="button"
-          className="lp-insert"
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-        >
-          + Insert
-        </button>
-      </div>
-      {expanded && (
-        <div
-          className="lp-menu"
-          role="group"
-          aria-label="Insert content"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setExpanded(false);
-              editor.commands.focus();
-            }
-          }}
-        >
-          {onMediaBrowse && (
-            <button
-              autoFocus
-              type="button"
-              onClick={() => {
-                setExpanded(false);
-                onMediaBrowse();
-              }}
-            >
-              Media library
-            </button>
-          )}
-          <button
-            autoFocus={!onMediaBrowse}
-            type="button"
-            onClick={() => open("Image URL")}
-          >
-            Image by URL
-          </button>
-          <button type="button" onClick={() => open("YouTube URL")}>
-            YouTube
-          </button>
-          <button type="button" onClick={() => open("LaTeX")}>
-            LaTeX formula
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              editor.chain().focus().toggleCodeBlock().run();
-              setExpanded(false);
-            }}
-          >
-            Code block
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              editor.chain().focus().toggleOrderedList().run();
-              setExpanded(false);
-            }}
-          >
-            Numbered list
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              editor.chain().focus().setHorizontalRule().run();
-              setExpanded(false);
-            }}
-          >
-            Divider
-          </button>
-          <button
-            type="button"
-            onClick={props.onContentsUnavailable ?? insertContents}
-          >
-            Table of contents
-          </button>
-          {error && !dialog && <p role="status">{error}</p>}
-          {onGenerate && (
-            <button type="button" onClick={() => open("Writing assistant")}>
-              Writing assistant
-            </button>
-          )}
-        </div>
-      )}
       {dialog && (
         <form className="lp-dialog" onSubmit={submit}>
           <label>
@@ -515,7 +446,117 @@ export default function Composer(props: ComposerProps) {
         </form>
       )}
       {menuElement && createPortal(formatting(), menuElement)}
-      <EditorContent editor={editor} />
+      <div className="lp-surface" ref={surfaceRef}>
+        {(!hasSelection || expanded) && !dialog && (
+          <button
+            type="button"
+            className="lp-insert"
+            aria-label="Insert block"
+            aria-controls={expanded ? "lp-insert-menu" : undefined}
+            aria-expanded={expanded}
+            style={{ top: insertTop }}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (expanded) editor.commands.focus();
+              setExpanded(!expanded);
+              setError("");
+            }}
+          >
+            +
+          </button>
+        )}
+      {expanded && (
+        <div
+          className="lp-menu"
+          id="lp-insert-menu"
+          style={{ top: insertTop + 36 }}
+          role="group"
+          aria-label="Insert content"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setExpanded(false);
+              editor.commands.focus();
+            }
+          }}
+        >
+          <button autoFocus type="button" onClick={() => {
+            editor.chain().focus().toggleHeading({ level: 2 }).run();
+            setExpanded(false);
+          }}>Heading</button>
+          <button type="button" onClick={() => {
+            editor.chain().focus().toggleBulletList().run();
+            setExpanded(false);
+          }}>Bulleted list</button>
+          <button type="button" onClick={() => {
+            editor.chain().focus().toggleBlockquote().run();
+            setExpanded(false);
+          }}>Quote</button>
+          {onMediaBrowse && (
+            <button
+              type="button"
+              onClick={() => {
+                setExpanded(false);
+                onMediaBrowse();
+              }}
+            >
+              Media library
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => open("Image URL")}
+          >
+            Image by URL
+          </button>
+          <button type="button" onClick={() => open("YouTube URL")}>
+            YouTube
+          </button>
+          <button type="button" onClick={() => open("LaTeX")}>
+            LaTeX formula
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              editor.chain().focus().toggleCodeBlock().run();
+              setExpanded(false);
+            }}
+          >
+            Code block
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              editor.chain().focus().toggleOrderedList().run();
+              setExpanded(false);
+            }}
+          >
+            Numbered list
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              editor.chain().focus().setHorizontalRule().run();
+              setExpanded(false);
+            }}
+          >
+            Divider
+          </button>
+          <button
+            type="button"
+            onClick={props.onContentsUnavailable ?? insertContents}
+          >
+            Table of contents
+          </button>
+          {error && !dialog && <p role="status">{error}</p>}
+          {onGenerate && (
+            <button type="button" onClick={() => open("Writing assistant")}>
+              Writing assistant
+            </button>
+          )}
+        </div>
+      )}
+        <EditorContent editor={editor} />
+      </div>
       <div className="lp-stats">
         {wordCount} {wordCount === 1 ? "word" : "words"} ·{" "}
         {Math.ceil(wordCount / 200)} min read
