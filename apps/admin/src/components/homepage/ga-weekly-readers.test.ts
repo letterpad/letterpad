@@ -66,15 +66,13 @@ it("maps the report to actual article IDs and closes the API client", async () =
       ],
     },
   ]);
-  jest
-    .mocked(prisma.post.findMany)
-    .mockResolvedValue([
-      {
-        id: "post-id",
-        slug: "story",
-        author: { username: "writer", domain: null },
-      },
-    ] as never);
+  jest.mocked(prisma.post.findMany).mockResolvedValue([
+    {
+      id: "post-id",
+      slug: "story",
+      author: { username: "writer", domain: null },
+    },
+  ] as never);
   expect(await fetchWeeklyArticleReaders("429749220", "letterpad.app")).toEqual(
     { "post-id": 9 }
   );
@@ -84,11 +82,11 @@ it("maps the report to actual article IDs and closes the API client", async () =
   expect(close).toHaveBeenCalledTimes(1);
 });
 
-it("uses discovery rather than raw counters when GA is unavailable", async () => {
+it("propagates GA failures so the job can preserve its last saved ranking", async () => {
   report.mockRejectedValue(new Error("unavailable"));
-  expect(await fetchWeeklyArticleReaders("429749220", "letterpad.app")).toEqual(
-    {}
-  );
+  await expect(
+    fetchWeeklyArticleReaders("429749220", "letterpad.app")
+  ).rejects.toThrow("unavailable");
   expect(prisma.post.findMany).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(1);
 });

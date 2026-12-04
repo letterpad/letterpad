@@ -1,9 +1,6 @@
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
-import { unstable_cache } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
-
-import { getRootUrl } from "@/shared/getRootUrl";
 
 import {
   articleReadersFromReport,
@@ -38,7 +35,7 @@ export async function fetchWeeklyArticleReaders(
     !process.env.GA_CLIENT_EMAIL ||
     !process.env.GA_PRIVATE_KEY
   )
-    return {};
+    throw new Error("GA ranking is not configured");
   const client = new BetaAnalyticsDataClient({
     credentials: {
       client_email: process.env.GA_CLIENT_EMAIL,
@@ -65,24 +62,7 @@ export async function fetchWeeklyArticleReaders(
       },
     });
     return matchArticleReaders(readers, articles, rootHost);
-  } catch {
-    // Missing/delayed analytics and outages use the regular discovery feed.
-    // Never fall back to the refreshable counters or fabricate popularity.
-    return {};
   } finally {
     await client.close();
   }
-}
-
-const cachedWeeklyReaders = unstable_cache(
-  fetchWeeklyArticleReaders,
-  ["homepage-ga-weekly-active-users-v1"],
-  { revalidate: 3600 }
-);
-
-export function getWeeklyArticleReaders() {
-  return cachedWeeklyReaders(
-    process.env.GA_PROPERTY_ID || "",
-    new URL(getRootUrl()).hostname
-  );
 }

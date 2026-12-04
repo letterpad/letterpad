@@ -14,8 +14,8 @@ import TopicPage, {
 } from "@/app/(public)/tag/[name]/page";
 import TopicsPage from "@/app/(public)/topics/page";
 
-import { getWeeklyArticleReaders } from "./ga-weekly-readers";
 import { Homepage } from "./index";
+import { getWeeklyArticleReaders } from "./stored-weekly-readers";
 import { EditorialTopicStory, StoryMeta, TopicStoryRow } from "./story";
 import { decodeTopicSlug } from "./topics";
 
@@ -91,7 +91,7 @@ jest.mock(
 );
 jest.mock("./homepage.css", () => ({}));
 
-jest.mock("./ga-weekly-readers", () => ({
+jest.mock("./stored-weekly-readers", () => ({
   getWeeklyArticleReaders: jest.fn(async () => ({})),
 }));
 

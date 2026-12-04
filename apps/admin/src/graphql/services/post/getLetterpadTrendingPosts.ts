@@ -13,9 +13,11 @@ export const getLetterpadTrendingPosts = async (
 ): Promise<PostsResponse> => {
   try {
     const trendingIds = await prisma.trending.findMany({
-      orderBy: {
-        updatedAt: "desc",
+      where: {
+        updatedAt: { gte: new Date(Date.now() - 48 * 3600_000) },
+        views: { gte: 5 },
       },
+      orderBy: [{ views: "desc" }, { post_id: "asc" }],
       take: 24,
     });
 
