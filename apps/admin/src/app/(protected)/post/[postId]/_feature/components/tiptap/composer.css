@@ -1,0 +1,133 @@
+.lp-composer {
+  margin-top: 1.5rem;
+  position: relative;
+  color: inherit;
+}
+.lp-tools,
+.lp-menu,
+.lp-dialog {
+  color: inherit;
+  font:
+    500 0.875rem/1.35 system-ui,
+    sans-serif;
+}
+.lp-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 17%, transparent);
+}
+.lp-tools button,
+.lp-menu button,
+.lp-dialog button {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  padding: 0.42rem 0.6rem;
+  border: 0;
+  border-radius: 0.32rem;
+  cursor: pointer;
+}
+.lp-tools button:hover,
+.lp-menu button:hover,
+.lp-dialog button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.lp-tools .lp-insert {
+  margin-inline-start: auto;
+}
+.lp-divider {
+  width: 1px;
+  align-self: stretch;
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+.lp-menu,
+.lp-dialog,
+.lp-bubble {
+  background: var(--lp-panel, Canvas);
+  color: var(--lp-ink, CanvasText);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.55rem;
+  box-shadow: 0 8px 26px #0002;
+}
+.lp-menu {
+  position: absolute;
+  top: 3rem;
+  right: 0;
+  z-index: 3;
+  min-width: 11rem;
+  display: grid;
+}
+.lp-menu button {
+  text-align: left;
+}
+.lp-dialog {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 0.65rem;
+}
+.lp-dialog label {
+  display: grid;
+  gap: 0.35rem;
+}
+.lp-dialog input {
+  color: inherit;
+  background: transparent;
+  padding: 0.45rem;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 0.3rem;
+  width: 100%;
+}
+.lp-dialog button:first-child {
+  font-weight: 700;
+}
+.lp-composer .tiptap {
+  min-height: 18rem;
+  padding-block: 1rem;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.lp-composer .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  opacity: 0.46;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.lp-composer figure {
+  margin-inline: 0;
+}
+.lp-composer figure img,
+.lp-composer iframe {
+  max-width: 100%;
+}
+.lp-composer figcaption {
+  text-align: center;
+  font:
+    0.9rem/1.5 system-ui,
+    sans-serif;
+}
+.lp-composer figcaption:empty::before {
+  content: "Add a caption…";
+  opacity: 0.5;
+}
+.lp-composer pre {
+  overflow-x: auto;
+}
+.lp-formula {
+  padding: 0.7rem;
+  text-align: center;
+  overflow-x: auto;
+}
+
+.lp-stats {
+  border-top: 1px solid color-mix(in srgb, currentColor 17%, transparent);
+  padding: 0.75rem 0;
+  font:
+    0.85rem/1.5 system-ui,
+    sans-serif;
+  opacity: 0.7;
+}

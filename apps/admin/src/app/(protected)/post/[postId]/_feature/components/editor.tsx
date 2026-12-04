@@ -5,6 +5,11 @@ import { TextBlockPlaceholder } from "ui/dist/index.mjs";
 const TinyMceEditor = dynamic(() => import("./tinymce/tinymce"), {
   suspense: true,
 });
+const TiptapEditor = dynamic(() => import("./tiptap/post-editor"), {
+  ssr: false,
+  loading: () => <TextBlockPlaceholder />,
+});
+
 interface Props {
   text: string;
   onChange: (_html: string) => void;
@@ -23,6 +28,10 @@ export const Editor: FC<Props> = ({
         <TextBlockPlaceholder />
       </div>
     );
+  if (process.env.NEXT_PUBLIC_POST_EDITOR === "tiptap") {
+    return <TiptapEditor text={text} onChange={onChange} />;
+  }
+
   return (
     <Suspense
       fallback={
