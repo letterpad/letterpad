@@ -4,16 +4,29 @@ import path from "node:path";
 import { basePath } from "@/constants";
 import { MediaUploadFile } from "@/graphql/types";
 import { prisma } from "@/lib/prisma";
+import {
+  editableMediaWhere,
+  getPublicationAccess,
+  PublicationAccess,
+  publicationResourceWhere,
+} from "@/lib/publications";
 import { uploadToCloudinary } from "@/pages/api/providers/cloudinary";
 import { uploadToInternal } from "@/pages/api/providers/internal";
 
 export async function storeMediaUpload(
   authorId: string,
   file: MediaUploadFile,
-  options: { requireCloudinary?: boolean } = {}
+  options: {
+    requireCloudinary?: boolean;
+    publicationAccess?: PublicationAccess;
+  } = {}
 ) {
-  const settings = await prisma.setting.findUnique({
-    where: { author_id: authorId },
+  const access =
+    options.publicationAccess ?? (await getPublicationAccess(prisma, authorId));
+  if (!access) throw new Error("No publication selected for upload.");
+
+  const settings = await prisma.setting.findFirst({
+    where: publicationResourceWhere(access),
     select: {
       cloudinary_key: true,
       cloudinary_name: true,
@@ -58,13 +71,14 @@ export async function storeMediaUpload(
         );
 
   const existing = await prisma.upload.findFirst({
-    where: { url: result.src, author_id: authorId },
+    where: { ...editableMediaWhere(access, authorId), url: result.src },
     select: { id: true },
   });
   if (!existing) {
     await prisma.upload.create({
       data: {
         author_id: authorId,
+        publication_id: access.id,
         url: result.src,
         name: result.name,
         width: result.size.width,

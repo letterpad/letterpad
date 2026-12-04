@@ -1,23 +1,20 @@
 import { MutationUpdateTagsArgs, UpdateTagsResponse } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { editablePostWhere } from "@/lib/publications";
 
 export const updateTags = async (
   args: MutationUpdateTagsArgs,
-  { session, prisma }: ResolverContext
+  { session, prisma, publicationAccess }: ResolverContext
 ): Promise<UpdateTagsResponse> => {
-  if (!session?.user) {
+  if (!session?.user.id || !publicationAccess) {
     return {
       __typename: "UnAuthorized",
       message: "No session found",
     };
   }
 
-  const author = await prisma.author.findFirst({
-    where: { id: session.user.id },
-  });
-
-  if (!args.data || !author) {
+  if (!args.data) {
     return {
       __typename: "UnAuthorized",
       message: "Incorrect arguments",
@@ -33,9 +30,7 @@ export const updateTags = async (
       id: true,
     },
     where: {
-      author: {
-        id: author.id,
-      },
+      ...editablePostWhere(publicationAccess, session.user.id),
       tags: {
         some: {
           name: oldName,

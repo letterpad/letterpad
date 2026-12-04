@@ -1,3 +1,4 @@
+import { requirePublicationPage } from "@/lib/publication-page";
 import { Metadata } from "next";
 import React from "react";
 
@@ -8,7 +9,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Themes",
 };
-const Layout = ({ children }) => {
+const Layout = async ({ children }) => {
+  await requirePublicationPage(true);
   return <TwoColumnLayout>{children}</TwoColumnLayout>;
 };
 

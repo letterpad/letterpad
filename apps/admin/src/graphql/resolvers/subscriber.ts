@@ -1,6 +1,7 @@
 import { MutationResolvers, QueryResolvers } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { publicationResourceWhere } from "@/lib/publications";
 import logger from "@/shared/logger";
 import { decodeJWTToken } from "@/shared/token";
 
@@ -11,8 +12,8 @@ import { isValidEmail } from "../../utils/utils";
 import { VerifySubscriberToken } from "@/types";
 
 const Query: QueryResolvers<ResolverContext> = {
-  subscribers: async (_root, _args, { session, prisma }) => {
-    if (!session?.user.id) {
+  subscribers: async (_root, _args, { publicationAccess, prisma }) => {
+    if (publicationAccess?.role !== "owner") {
       return {
         count: 0,
         rows: [],
@@ -20,7 +21,7 @@ const Query: QueryResolvers<ResolverContext> = {
     }
     try {
       const subscribers = await prisma.subscriber.findMany({
-        where: { author_id: session.user.id },
+        where: publicationResourceWhere(publicationAccess),
       });
       return {
         count: subscribers.length,
@@ -34,13 +35,16 @@ const Query: QueryResolvers<ResolverContext> = {
       rows: [],
     };
   },
-  subscriber: async (_root, args, { session, prisma }) => {
-    if (!session?.user.id) {
-      return { message: "Invalid Session" };
+  subscriber: async (_root, args, { publicationAccess, prisma }) => {
+    if (publicationAccess?.role !== "owner" || !args.subscriber_id) {
+      return { message: "Subscriber not available" };
     }
     try {
       const subscriber = await prisma.subscriber.findFirst({
-        where: { id: args.subscriber_id },
+        where: {
+          ...publicationResourceWhere(publicationAccess),
+          id: args.subscriber_id,
+        },
       });
       if (subscriber) return subscriber;
     } catch (e: any) {
@@ -53,8 +57,8 @@ const Query: QueryResolvers<ResolverContext> = {
 };
 
 const Mutation: MutationResolvers<ResolverContext> = {
-  addSubscriber: async (_, args, { client_author_id, prisma }) => {
-    if (!client_author_id) {
+  addSubscriber: async (_, args, { client_author_id, publication, prisma }) => {
+    if (!client_author_id || !publication) {
       return {
         ok: false,
         message: "A valid owner of the blog you subscribed was not found",
@@ -67,7 +71,7 @@ const Mutation: MutationResolvers<ResolverContext> = {
       };
     }
     const subscribers = await prisma.subscriber.findMany({
-      where: { email: args.email, author_id: client_author_id },
+      where: { ...publicationResourceWhere(publication), email: args.email },
     });
     if (subscribers && subscribers.length > 0) {
       if (!subscribers[0].verified) {
@@ -101,11 +105,8 @@ const Mutation: MutationResolvers<ResolverContext> = {
         data: {
           email: args.email,
           verified: false,
-          author: {
-            connect: {
-              id: client_author_id,
-            },
-          },
+          author_id: client_author_id,
+          publication_id: publication.id,
         },
       });
 

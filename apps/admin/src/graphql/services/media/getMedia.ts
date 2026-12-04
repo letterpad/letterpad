@@ -2,25 +2,27 @@ import { Prisma } from "@prisma/client";
 import { MediaResponse, QueryMediaArgs } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { editableMediaWhere } from "@/lib/publications";
 
 export const getMedia = async (
   args: QueryMediaArgs,
-  { prisma, session }: ResolverContext
+  { prisma, session, publicationAccess }: ResolverContext
 ): Promise<MediaResponse> => {
-  if (!session?.user.id) {
+  if (!session?.user.id || !publicationAccess) {
     return {
       __typename: "UnAuthorized",
       message: "",
     };
   }
 
-  const { id, cursor, limit = 40, page = 1 } = args.filters ?? {};
+  const { id, cursor } = args.filters ?? {};
+  const limit = args.filters?.limit ?? 40;
+  const page = args.filters?.page ?? 1;
 
   const condition: Prisma.UploadFindManyArgs = {
     where: {
-      author: {
-        id: session.user.id,
-      },
+      ...editableMediaWhere(publicationAccess, session.user.id),
+      id: id ?? undefined,
     },
     take: limit,
     orderBy: {
@@ -39,7 +41,7 @@ export const getMedia = async (
     __typename: "MediaNode",
     rows: result,
     count: await prisma.upload.count({
-      where: { id, author: { id: session.user.id } },
+      where: condition.where,
     }),
   };
 };

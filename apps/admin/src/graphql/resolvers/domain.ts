@@ -22,7 +22,8 @@ const Query: Optional<QueryResolvers<ResolverContext>> = {
 
 const Mutation: Optional<MutationResolvers<ResolverContext>> = {
   addDomain: async (_, { domain }, context) => {
-    if (!context.session?.user || !domain) {
+    const access = context.publicationAccess;
+    if (access?.role !== "owner" || !domain) {
       return {
         ok: false,
         message: "No session found",
@@ -36,7 +37,7 @@ const Mutation: Optional<MutationResolvers<ResolverContext>> = {
     const response = await fetch(
       `https://api.vercel.com/v9/projects/${process.env.VERCEL_PROJECT_ID}/domains?teamId=${process.env.VERCEL_TEAM_ID}`,
       {
-        body: `{"name": "${domain}"}`,
+        body: JSON.stringify({ name: domain.trim().toLowerCase() }),
         headers: {
           Authorization: `Bearer ${process.env.VERCEL_AUTH_BEARER_TOKEN}`,
           "Content-Type": "application/json",
@@ -67,22 +68,18 @@ const Mutation: Optional<MutationResolvers<ResolverContext>> = {
 
     const dbResponse = await context.prisma.domain.upsert({
       create: {
-        name: domain.trim(),
+        name: domain.trim().toLowerCase(),
         mapped: true,
         ssl: false,
-        author: {
-          connect: {
-            id: context.session.user.id,
-          },
-        },
+        author_id: access.owner_id,
+        publication_id: access.id,
       },
       update: {
-        name: domain.trim(),
+        name: domain.trim().toLowerCase(),
         mapped: true,
+        publication_id: access.id,
       },
-      where: {
-        author_id: context.session.user.id,
-      },
+      where: { author_id: access.owner_id },
     });
 
     await check(domain);

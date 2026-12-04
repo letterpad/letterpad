@@ -1,0 +1,53 @@
+name: letterpad-publications-preview
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:18899:80
+      - 127.0.0.1:18900:81
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_WEBROOT: /demo-inbox/
+      MP_MAX_MESSAGES: '100'
+    volumes:
+      - mail:/data
+    command: ['--database', '/data/mailpit.db']
+  admin:
+    image: ${ADMIN_IMAGE:-ghcr.io/letterpad/letterpad-publications-admin:unbuilt}
+    restart: unless-stopped
+    environment:
+      LETTERPAD_PREVIEW: 'true'
+      LETTERPAD_PLATFORM: 'true'
+      NEXT_PUBLIC_ROOT_URL: ${ADMIN_URL:-http://localhost:18899}
+      ROOT_URL: ${ADMIN_URL:-http://localhost:18899}
+      NEXTAUTH_URL: ${ADMIN_URL:-http://localhost:18899}/api/auth
+      DATABASE_URL: file:/preview/letterpad.db
+      SECRET_KEY: ${PREVIEW_SECRET:?Set an isolated preview secret}
+      STRIPE_SECRET_KEY: sk_test_preview_placeholder
+      SENDER_EMAIL: preview@example.test
+      PREVIEW_CLIENT_URL: ${CLIENT_URL:-http://localhost:18900}
+    volumes:
+      - database:/preview
+      - uploads:/app/apps/admin/public/uploads
+  client:
+    image: ${CLIENT_IMAGE:-ghcr.io/letterpad/letterpad-publications-client:unbuilt}
+    restart: unless-stopped
+    environment:
+      CLIENT_ID: preview-owner
+      NEXT_PUBLIC_API_URL: ${ADMIN_URL:-http://localhost:18899}/api/graphql
+      NEXT_PUBLIC_ROOT_URL: ${ADMIN_URL:-http://localhost:18899}
+      NEXT_PUBLIC_LETTERPAD_PREVIEW: 'true'
+volumes:
+  database:
+  uploads:
+  mail:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.221.86.0/28

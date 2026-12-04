@@ -1,40 +1,31 @@
-import { prisma } from "@/lib/prisma";
-import { getRootUrl } from "@/shared/getRootUrl";
+import { PrismaClient } from "@prisma/client";
+
+import {
+  defaultPublicationSiteUrl,
+  PublicationIdentity,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 import { defaultSettings } from "../../db/seed/constants";
 
-export async function ensureAuthorSetting(authorId: string) {
-  const author = await prisma.author.findUnique({
-    where: { id: authorId },
-    select: { id: true, username: true },
+export async function ensurePublicationSetting(
+  prisma: PrismaClient,
+  publication: PublicationIdentity
+) {
+  const setting = await prisma.setting.findFirst({
+    where: publicationResourceWhere(publication),
   });
-  if (!author) return null;
+  if (setting) return setting;
 
-  const rootUrl = getRootUrl();
-  try {
-    return await prisma.setting.upsert({
-      where: { author_id: authorId },
-      create: {
-        ...defaultSettings,
-        site_url: author.username
-          ? `https://${author.username}.${new URL(rootUrl).hostname}`
-          : rootUrl,
-        author_id: authorId,
-      },
-      update: {},
-    });
-  } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 'P2002'
-    ) {
-      const setting = await prisma.setting.findUnique({
-        where: { author_id: authorId },
-      });
-      if (setting) return setting;
-    }
-    throw error;
-  }
+  return prisma.setting.upsert({
+    where: { author_id: publication.owner_id },
+    create: {
+      ...defaultSettings,
+      author_id: publication.owner_id,
+      publication_id: publication.id,
+      site_title: publication.name,
+      site_url: defaultPublicationSiteUrl(publication.slug),
+    },
+    update: { publication_id: publication.id },
+  });
 }

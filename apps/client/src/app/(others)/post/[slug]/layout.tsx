@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { getAuthorAndSettingsData, getPostData } from '@/data';
+import { getPublicationPostUrl } from '../../../../lib/utils/url';
 
 interface PostPageLayoutProps {
   katex: React.ReactNode;
@@ -58,13 +59,22 @@ export async function generateMetadata({
       description: post.excerpt!,
     },
     alternates: {
-      canonical: `${settings.site_url}${post.slug}`,
+      canonical: getPublicationPostUrl(
+        data.publication?.site_url || settings.site_url,
+        post.slug
+      ),
     },
     openGraph: {
-      url: `${settings.site_url}${post.slug}`,
+      url: getPublicationPostUrl(
+        data.publication?.site_url || settings.site_url,
+        post.slug
+      ),
       title: post.title,
       description: post.excerpt!,
-      authors: [me.name!],
+      authors:
+        post.author?.__typename === 'Author' && post.author.name
+          ? [post.author.name]
+          : [],
       siteName: settings.site_title!,
       type: 'article',
     },

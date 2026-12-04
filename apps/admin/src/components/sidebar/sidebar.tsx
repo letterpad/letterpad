@@ -15,6 +15,7 @@ import { EventAction, EventCategory, EventLabel, track } from "@/track";
 import { isAuthor, isSettings, isStats } from "@/utils/type-guards";
 
 import { Brand } from "./brand";
+import { PublicationRole, PublicationSwitcher } from "@/components/publications/switcher";
 import { accountItems, menuGroups } from "./menuItems";
 import { checkout } from "../../app/(protected)/membership/checkout";
 
@@ -24,7 +25,19 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<any>({});
+  const [publicationRole, setPublicationRole] = useState<PublicationRole>(null);
   const pathname = usePathname();
+  const ownerOnlyHrefs = ["/creatives", "/themes", "/domain-mapping", "/settings", "/subscribers"];
+  const visibleMenuGroups = menuGroups
+    .map(({ label, items }) => ({
+      label,
+      items: publicationRole === "owner"
+        ? items
+        : publicationRole === "writer"
+          ? items.filter(({ href }) => !ownerOnlyHrefs.includes(href))
+          : [],
+    }))
+    .filter(({ items }) => items.length > 0);
   const settings = isSettings(data?.settings) ? data?.settings : null;
   const stats = isStats(data?.stats) ? data?.stats : null;
 
@@ -98,8 +111,9 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
         siteName={mounted ? settings?.site_title : undefined}
         onNavigate={onNavigate}
       />
+      <PublicationSwitcher onActiveRoleChange={setPublicationRole} />
       <nav aria-label="Admin navigation" className="workspace-nav">
-        {menuGroups.map(({ label, items }) => (
+        {visibleMenuGroups.map(({ label, items }) => (
           <div key={label} className="workspace-nav-group">
             <h2 className="workspace-nav-heading">{label}</h2>
             <ul>{items.map(renderItem)}</ul>
@@ -120,7 +134,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
           </li>
         </ul>
       </nav>
-      <div className="workspace-membership">
+      {publicationRole !== null && <div className="workspace-membership">
         {membership?.isTrialing && (
           <div className="rounded-md border">
             <div className="flex flex-col space-y-1.5 p-2 pt-0 md:p-4">
@@ -176,7 +190,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </>
   );
 };

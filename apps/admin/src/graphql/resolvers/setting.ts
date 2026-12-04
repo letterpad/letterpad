@@ -8,6 +8,7 @@ import {
 
 import { ResolverContext } from "@/graphql/context";
 import { getRootUrl } from "@/shared/getRootUrl";
+import { defaultPublicationSiteUrl } from "@/lib/publications";
 
 import {
   getSetting,
@@ -22,15 +23,14 @@ const Setting: SettingResolvers<ResolverContext> = {
   menu: async (
     { menu, show_about_page, show_tags_page },
     _,
-    { dataloaders, client_author_id, session }
+    { dataloaders, publication, session }
   ) => {
-    const author = await dataloaders.author.load(
-      session?.user.id || client_author_id
-    );
+    const author =
+      publication && (await dataloaders.author.load(publication.owner_id));
     return getMenuWithSanitizedSlug(
       parse(menu),
       !!session?.user,
-      author.username,
+      author?.username ?? publication?.slug ?? "",
       show_about_page,
       show_tags_page
     );
@@ -39,26 +39,14 @@ const Setting: SettingResolvers<ResolverContext> = {
   site_logo: ({ site_logo }) => resolveImageField(site_logo),
   site_favicon: ({ site_favicon }) => resolveImageField(site_favicon),
   design: ({ design }) => resolveDesignField(design),
-  client_token: (__, _, { session }) => {
-    return session?.user.id!;
-  },
+  client_token: (_, __, { publicationAccess }) => publicationAccess?.id ?? "",
   is_platform: () => process.env.LETTERPAD_PLATFORM === "true",
-  site_url: async (
-    { site_url },
-    _,
-    { session, dataloaders, client_author_id }
-  ) => {
+  site_url: ({ site_url }, _, { publication }) => {
     try {
-      new URL(site_url);
-      return site_url;
-    } catch (e) {
-      //
+      return new URL(site_url).href.replace(/\/$/, "");
+    } catch {
+      return publication ? defaultPublicationSiteUrl(publication.slug) : "";
     }
-
-    const author = await dataloaders.author.load(
-      session?.user.id || client_author_id
-    );
-    return "https://" + author.username + "." + new URL(getRootUrl()).hostname;
   },
   logged_in: (_, __, { session }) => {
     return !!session?.user?.id;

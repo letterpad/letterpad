@@ -9,6 +9,7 @@ import { cache } from "react";
 
 import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
+import { publicationResourceWhere } from "@/lib/publications";
 
 import { getMatchingFields } from "../../utils/getMatchingFields";
 import { TOPIC_PREFIX } from "../../../shared/utils";
@@ -19,16 +20,26 @@ export const getRelatedPosts = cache(
     context: ResolverContext,
     fields: MapResult
   ): Promise<PostsResponse> => {
-    const { prisma, client_author_id } = context;
+    const { prisma, publication } = context;
+    const postId = args.filters?.post_id;
+    if (!publication || !postId)
+      return { __typename: "PostsNode", rows: [], count: 0 };
+    const scope = {
+      ...publicationResourceWhere(publication),
+      status: PostStatusOptions.Published,
+      banned: false,
+    };
 
     const post = await prisma.post.findFirst({
       where: {
-        id: args.filters?.post_id,
+        ...scope,
+        id: postId,
       },
       include: {
         tags: true,
       },
     });
+    if (!post) return { __typename: "PostsNode", rows: [], count: 0 };
     const topic =
       post?.tags.find((tag) => tag.slug?.startsWith(TOPIC_PREFIX))?.name ??
       post?.tags[0]?.name;
@@ -43,8 +54,7 @@ export const getRelatedPosts = cache(
         id: {
           not: args.filters?.post_id,
         },
-        author_id: client_author_id ?? undefined,
-        status: PostStatusOptions.Published,
+        ...scope,
       },
       take: 10,
       orderBy: {

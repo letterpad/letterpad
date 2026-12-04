@@ -1,7 +1,13 @@
 import { load } from "cheerio";
 import { Social } from "letterpad-graphql";
 
+import { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
+import {
+  publicationResourceWhere,
+  PublicationIdentity,
+} from "@/lib/publications";
 
 import { getRootUrl } from "@/shared/getRootUrl";
 import logger from "@/shared/logger";
@@ -10,49 +16,25 @@ import { textToSlug } from "@/utils/slug";
 const slugOfUntitledPost = "untitled";
 
 export async function slugify(
-  slug: string = slugOfUntitledPost,
-  author_id: string,
-  postId: string
+  slug: string | undefined,
+  publication: Pick<PublicationIdentity, "id" | "owner_id">,
+  postId?: string,
+  database: Pick<Prisma.TransactionClient, "post"> = prisma
 ): Promise<string> {
-  slug = textToSlug(slug);
-  const result = await prisma.post.findFirst({
-    where: {
-      slug: slug,
-      author: { id: author_id },
-      id: {
-        not: {
-          equals: postId,
-        },
-      },
-    },
-  });
-  if (result === null) {
-    return slug;
-  }
-  let count = 1;
-  slug += "-";
-
-  async function recursiveFindUniqueSlug() {
-    const result = await prisma.post.findFirst({
+  const base = textToSlug(slug || slugOfUntitledPost) || slugOfUntitledPost;
+  let candidate = base;
+  for (let count = 1; ; count++) {
+    const existing = await database.post.findFirst({
       where: {
-        slug: slug + count,
-        author: { id: author_id },
-        id: {
-          not: {
-            equals: postId,
-          },
-        },
+        ...publicationResourceWhere(publication),
+        slug: candidate,
+        id: postId ? { not: postId } : undefined,
       },
+      select: { id: true },
     });
-
-    if (result === null) {
-      return slug + count;
-    }
-    count++;
-    return recursiveFindUniqueSlug();
+    if (!existing) return candidate;
+    candidate = `${base}-${count}`;
   }
-
-  return recursiveFindUniqueSlug();
 }
 
 export async function getImageDimensions(

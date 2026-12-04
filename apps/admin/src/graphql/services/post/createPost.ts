@@ -9,13 +9,19 @@ import { report } from "@/components/error";
 
 import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
-import { getOrCreateSlug } from "@/graphql/resolvers/utils/getOrCreateSlug";
+import { slugify } from "@/graphql/resolvers/helpers";
+import { getPublicationAccess, PublicationAccess } from "@/lib/publications";
 
 export const createPost = async (
   args: MutationCreatePostArgs,
-  { prisma, session }: {
+  {
+    prisma,
+    session,
+    publicationAccess,
+  }: {
     prisma: ResolverContext["prisma"];
     session?: { user: { id: string } } | null;
+    publicationAccess?: PublicationAccess | null;
   },
   draftHtml?: string
 ): Promise<CreatePostResponse> => {
@@ -26,27 +32,33 @@ export const createPost = async (
     };
   }
 
-  const author = await prisma.author.findFirst({
-    where: { id: session.user.id },
-  });
-
-  if (!author) {
+  const access =
+    publicationAccess === undefined
+      ? await getPublicationAccess(prisma, session.user.id)
+      : publicationAccess;
+  if (
+    !access ||
+    (access.role === "writer" && args.data.type === PostTypes.Page)
+  ) {
     return {
       __typename: "PostError",
-      message: "Author not found",
+      message: "You cannot create this post in the publication",
     };
   }
+  const authorId = session.user.id;
   const dataToUpdate: Prisma.PostCreateInput = {
     html: args.data.html || "",
     html_draft: draftHtml,
     page_data: JSON.stringify({ rows: [] }),
+    author: { connect: { id: authorId } },
+    publication: { connect: { id: access.id } },
   };
 
   if (args.data.title) {
     dataToUpdate.title = args.data.title.trim();
   }
   if (args.data.sub_title) {
-    dataToUpdate.title = args.data.sub_title.trim();
+    dataToUpdate.sub_title = args.data.sub_title.trim();
   }
   if (args.data.cover_image?.src) {
     dataToUpdate.cover_image = args.data.cover_image.src;
@@ -72,41 +84,46 @@ export const createPost = async (
   }
   if (args.data.tags) {
     dataToUpdate.tags = {
-      connectOrCreate: args.data.tags.map(({ name, slug }) => ({
-        where: { name },
-        create: { name, slug },
-      })),
+      connectOrCreate: args.data.tags
+        .filter((tag) => tag != null)
+        .map(({ name, slug }) => ({
+          where: { name },
+          create: { name, slug },
+        })),
     };
   }
 
-  const slug = args.data.slug;
-
-  try {
-    const newPost = await prisma.post.create({
-      data: {
-        ...dataToUpdate,
-        author: {
-          connect: { id: author.id },
+  const requestedSlug =
+    args.data.slug?.split("/").pop() || args.data.title || undefined;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const newPost = await prisma.$transaction(
+        async (transaction) => {
+          const slug = await slugify(
+            requestedSlug,
+            access,
+            undefined,
+            transaction
+          );
+          return transaction.post.create({ data: { ...dataToUpdate, slug } });
         },
-      },
-    });
-
-    const newSlug = await getOrCreateSlug(newPost.id, slug, args.data.title);
-    await prisma.post.update({
-      data: { slug: newSlug },
-      where: { id: newPost.id },
-    });
-    newPost.slug = newSlug;
-
-    if (newPost) {
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      );
       return {
         ...mapPostToGraphql(newPost),
         title: args.data.title || "Untitled",
         __typename: "Post",
       };
+    } catch (error) {
+      if (
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== "P2034" ||
+        attempt === 3
+      ) {
+        report.error(error instanceof Error ? error : new Error(String(error)));
+        break;
+      }
     }
-  } catch (e: any) {
-    report.error(e);
   }
   return {
     __typename: "PostError",

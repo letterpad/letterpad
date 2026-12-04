@@ -17,6 +17,9 @@ const storySelect = {
   id: true,
   title: true,
   slug: true,
+  publication: {
+    select: { setting: { select: { site_url: true } } },
+  },
   author: {
     select: {
       id: true,
@@ -68,7 +71,7 @@ function storyFromRow(
   if (!row.author || !row.publishedAt) return null;
   const { id: authorId, name, username, favourite, setting } = row.author;
   const domain = new URL(getRootUrl()).host;
-  const site = setting?.site_url || `https://${username}.${domain}`;
+  const site = row.publication?.setting?.site_url || setting?.site_url || `https://${username}.${domain}`;
   const baseUrl = pageUrl(
     /^https?:\/\//i.test(site) ? site : `https://${site}`
   );

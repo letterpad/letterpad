@@ -1,10 +1,12 @@
+import { requirePublicationPage } from "@/lib/publication-page";
 import classNames from "classnames";
 
 import "@/components/layouts/workspace.css";
 
 import { fonts, workspaceFonts } from "../../../../components/fonts/fonts";
 
-const Layout = ({ children }) => {
+const Layout = async ({ children }) => {
+  await requirePublicationPage(true);
   return (
     <div
       className={classNames(

@@ -21,14 +21,27 @@ export const QuickMenu: FC<Props> = ({
 }) => {
   const { toggleTheme } = useTheme();
   const previewUrl = getPostPreviewUrl(siteUrl, id);
-  const openPreview = () => {
+  const openPreview = async () => {
     if (!previewUrl) return;
+    // Reserve the window while still in the user gesture, then fetch the
+    // short-lived preview capability using the authenticated publication.
+    const preview = window.open("about:blank", "_blank");
+    if (preview) preview.opener = null;
+    try {
+      const response = await fetch(`/api/getPostHash?id=${encodeURIComponent(id)}`);
+      const body = await response.json();
+      const signedUrl = response.ok && getPostPreviewUrl(siteUrl, body.hash);
+      if (!signedUrl) throw new Error("Could not authorize preview");
+      if (preview) preview.location.href = signedUrl;
+    } catch {
+      preview?.close();
+      return;
+    }
     track({
       eventAction: EventAction.Click,
       eventCategory: EventCategory.Settings,
       eventLabel: EventLabel.Preview,
     });
-    window.open(previewUrl, "_blank", "noopener,noreferrer");
   };
   return (
     <div className="flex items-center gap-6">

@@ -4,12 +4,13 @@ import {
 } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { editableMediaWhere } from "@/lib/publications";
 
 export const deleteMedia = async (
   args: MutationDeleteMediaArgs,
-  { prisma, session }: ResolverContext
+  { prisma, session, publicationAccess }: ResolverContext
 ): Promise<MediaDeleteResponse> => {
-  if (!session?.user) {
+  if (!session?.user.id || !publicationAccess) {
     return {
       __typename: "UnAuthorized",
       message: "No Auhentication",
@@ -21,9 +22,7 @@ export const deleteMedia = async (
       id: {
         in: args.ids,
       },
-      author: {
-        id: session.user.id,
-      },
+      ...editableMediaWhere(publicationAccess, session.user.id),
     },
   });
 

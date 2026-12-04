@@ -3,25 +3,18 @@ import { cache } from "react";
 
 import { ResolverContext } from "@/graphql/context";
 import { mapSettingToGraphql } from "@/graphql/resolvers/mapper";
-import { ensureAuthorSetting } from "./ensureSetting";
+
+import { ensurePublicationSetting } from "./ensureSetting";
 
 export const getSetting = cache(
   async (
     _args: unknown,
-    { session, client_author_id }: ResolverContext
+    { prisma, publication }: ResolverContext
   ): Promise<SettingResponse> => {
-    const authorId = session?.user.id || client_author_id;
-
-    if (authorId) {
-      const setting = await ensureAuthorSetting(authorId);
-      if (setting) {
-        return { ...mapSettingToGraphql(setting) };
-      }
+    if (!publication) {
+      return { __typename: "UnAuthorized", message: "No publication selected" };
     }
-
-    return {
-      __typename: "UnAuthorized",
-      message: `Setting related to author:${authorId} not found`,
-    };
+    const setting = await ensurePublicationSetting(prisma, publication);
+    return mapSettingToGraphql(setting);
   }
 );

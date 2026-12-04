@@ -1,3 +1,4 @@
+import { requirePublicationPage } from "@/lib/publication-page";
 import { Metadata } from "next";
 import React from "react";
 
@@ -9,7 +10,8 @@ export const metadata: Metadata = {
   title: "Media",
   description: "This is where you will find all your media",
 };
-const Layout = ({ children }) => {
+const Layout = async ({ children }) => {
+  await requirePublicationPage(false);
   return <TwoColumnLayout>{children}</TwoColumnLayout>;
 };
 

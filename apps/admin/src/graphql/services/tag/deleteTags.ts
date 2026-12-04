@@ -1,12 +1,13 @@
 import { DeleteTagsResponse, MutationDeleteTagsArgs } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { editablePostWhere } from "@/lib/publications";
 
 export const deleteTags = async (
   args: MutationDeleteTagsArgs,
-  { session, prisma }: ResolverContext
+  { session, prisma, publicationAccess }: ResolverContext
 ): Promise<DeleteTagsResponse> => {
-  if (!args.name) {
+  if (!args.name || !session?.user.id || !publicationAccess) {
     return {
       __typename: "UnAuthorized",
       message: "Incorrect arguments",
@@ -17,9 +18,7 @@ export const deleteTags = async (
       id: true,
     },
     where: {
-      author: {
-        id: session?.user.id,
-      },
+      ...editablePostWhere(publicationAccess, session.user.id),
       tags: {
         some: {
           name: args.name,

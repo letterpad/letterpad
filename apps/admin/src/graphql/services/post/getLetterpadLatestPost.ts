@@ -1,5 +1,9 @@
 import { MapResult } from "graphql-fields-list";
-import { PostResponse, QueryLetterpadLatestPostArgs } from "letterpad-graphql";
+import {
+  PostResponse,
+  PostStatusOptions,
+  QueryLetterpadLatestPostArgs,
+} from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
@@ -32,14 +36,15 @@ export const getLetterpadLatestPost = async (
     const post = await prisma.post.findFirst({
       where: {
         slug,
+        status: PostStatusOptions.Published,
+        banned: false,
         author: {
           id: author.id,
         },
       },
     });
     if (post) {
-      const html = post.html_draft || post.html || "";
-      return { ...mapPostToGraphql(post), html, __typename: "Post" };
+      return mapPostToGraphql(post, "client");
     }
   }
 

@@ -5,6 +5,7 @@ import SMTPTransport from "nodemailer/lib/smtp-transport";
 
 import { mail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
+import { getPublicationAccess } from "@/lib/publications";
 import {
   delQueuedSubscriberEmails,
   getKeyForEmailSubscription,
@@ -20,6 +21,8 @@ import { getUnsubscribeToken } from "@/shared/token";
 
 interface Base {
   post_id: string;
+  publication_id?: string;
+  post_author_id?: string;
   author_id: string;
   to: string;
   title: string;
@@ -41,8 +44,12 @@ interface Followers extends Base {
 type Variables = Subscribers | Followers;
 
 export async function GET(request: NextRequest) {
+  if (process.env.LETTERPAD_PREVIEW === "true") {
+    return NextResponse.json({ success: false, disabled: true });
+  }
+  const secret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!secret || authHeader !== `Bearer ${secret}`) {
     return new Response("Unauthorized", {
       status: 401,
     });
@@ -51,6 +58,9 @@ export async function GET(request: NextRequest) {
   const posts = await prisma.post.findMany({
     select: {
       id: true,
+      author_id: true,
+      publication_id: true,
+      author: { select: { id: true, name: true } },
     },
     where: {
       status: PostStatusOptions.Published,
@@ -58,10 +68,44 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  const allEmails: Variables[] = await Promise.all(
+  const allEmails: Variables[][] = await Promise.all(
     posts.map((post) => getQueuedSubscriberEmails(post.id))
   );
-  const flatEmails = allEmails.flat().filter((email) => email);
+  const postById = new Map(posts.map((post) => [post.id, post]));
+  const accessByPost = new Map();
+  const flatEmails: Variables[] = [];
+  for (const queued of allEmails.flat().filter((email) => email)) {
+    const post = postById.get(queued.post_id);
+    if (!post?.author) continue;
+    if (
+      post.publication_id &&
+      queued.publication_id &&
+      post.publication_id !== queued.publication_id
+    ) {
+      continue;
+    }
+    let access = accessByPost.get(post.id);
+    if (access === undefined) {
+      access = await getPublicationAccess(
+        prisma,
+        post.author_id,
+        post.publication_id || queued.publication_id || undefined
+      );
+      accessByPost.set(post.id, access || null);
+    }
+    if (!access || access.owner_id === undefined) continue;
+    if (queued.post_author_id && queued.post_author_id !== post.author.id)
+      continue;
+    if (queued.publication_id && queued.publication_id !== access.id) continue;
+    flatEmails.push({
+      ...queued,
+      // Resolve writer display data from the post at delivery time.
+      author_name: post.author.name || queued.author_name,
+      // Subscriber unsubscribe tokens belong to the publication owner.
+      author_id:
+        queued.__typename === "Subscribers" ? access.owner_id : post.author.id,
+    });
+  }
 
   const template = await getTemplate(EmailTemplates.NewPost);
 

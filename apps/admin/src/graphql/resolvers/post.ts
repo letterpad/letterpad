@@ -5,9 +5,12 @@ import {
   QueryResolvers,
 } from "letterpad-graphql";
 
+import { resolvePostPublication } from "./publication";
+
 import { report } from "@/components/error";
 
 import { ResolverContext } from "@/graphql/context";
+import { interactionPostWhere } from "@/lib/publication-interactions";
 import { createPathWithPrefix } from "@/utils/slug";
 
 import { convertNotificationMetaIn } from "./utils/dbTypeCheck";
@@ -30,7 +33,8 @@ import { setResponsiveImages } from "../utils/imageAttributs";
 
 type PostAttributes = any;
 
-const Post: PostResolvers<ResolverContext> = {
+const Post = {
+  publication: resolvePostPublication,
   slug: async ({ type, slug }) => {
     return createPathWithPrefix(slug ?? "", type);
   },
@@ -53,8 +57,12 @@ const Post: PostResolvers<ResolverContext> = {
   html: async ({ html }) => {
     return html ? setResponsiveImages(html) : "";
   },
-  html_draft: async ({ html_draft }) => {
-    return html_draft ? setResponsiveImages(html_draft) : "";
+  html_draft: async (post: PostAttributes, _, { publicationAccess, session }) => {
+    if (!publicationAccess || !session?.user.id) return undefined;
+    const publicationId = post.publication_id ?? post.author_id;
+    if (publicationId !== publicationAccess.id) return undefined;
+    if (publicationAccess.role === "writer" && (post.author_id !== session.user.id || post.type !== "post")) return undefined;
+    return post.html_draft ? setResponsiveImages(post.html_draft) : "";
   },
   stats: async ({ stats, reading_time }) => {
     const oldReadingTime = reading_time ? parseInt(reading_time || "") : 2;
@@ -73,7 +81,7 @@ const Post: PostResolvers<ResolverContext> = {
     const likes = await dataloaders.likes.load(id);
     return likes;
   },
-};
+} satisfies PostResolvers<ResolverContext> & { publication: typeof resolvePostPublication };
 
 const Query: QueryResolvers<ResolverContext> = {
   async letterpadFeaturedPosts(_parent, args, context, info) {
@@ -162,10 +170,9 @@ const Query: QueryResolvers<ResolverContext> = {
     }
   },
 
-  async post(_parent, args, context, info) {
+  async post(_parent, args, context) {
     try {
-      const fields = fieldsMap(info);
-      const response = await getPost(args, context, fields);
+      const response = await getPost(args, context);
       return response;
     } catch (e: any) {
       report.error(e);
@@ -176,7 +183,8 @@ const Query: QueryResolvers<ResolverContext> = {
     }
   },
 
-  async isPostLiked(_, args, { prisma, session: adminSession, clientSession }) {
+  async isPostLiked(_, args, context) {
+    const { prisma, session: adminSession, clientSession } = context;
     const session = adminSession ?? clientSession;
     if (!session?.user.id) {
       return {
@@ -184,6 +192,9 @@ const Query: QueryResolvers<ResolverContext> = {
         liked: false,
         message: "You need to be logged in to like a post",
       };
+    }
+    if (!await prisma.post.findFirst({ where: { AND: [{ id: args.postId }, interactionPostWhere(context)] }, select: { id: true } })) {
+      return { ok: false, liked: false, message: "Post unavailable" };
     }
     const row = await prisma.likes.findFirst({
       where: {
@@ -232,14 +243,18 @@ const Mutation: MutationResolvers<ResolverContext> = {
   async likePost(
     _parent,
     args,
-    { prisma, session: adminSession, clientSession }
+    context
   ) {
+    const { prisma, session: adminSession, clientSession } = context;
     const session = adminSession ?? clientSession;
     if (!session?.user.id) {
       return {
         message: "You need to be logged in to like a post",
         ok: false,
       };
+    }
+    if (!await prisma.post.findFirst({ where: { AND: [{ id: args.postId }, interactionPostWhere(context)] }, select: { id: true } })) {
+      return { ok: false, message: "Post unavailable" };
     }
     try {
       const record = await prisma.likes.findFirst({
@@ -309,14 +324,18 @@ const Mutation: MutationResolvers<ResolverContext> = {
   async unLikePost(
     _parent,
     args,
-    { prisma, session: adminSession, clientSession }
+    context
   ) {
+    const { prisma, session: adminSession, clientSession } = context;
     const session = adminSession ?? clientSession;
     if (!session?.user.id) {
       return {
         message: "You need to be logged in to like a post",
         ok: false,
       };
+    }
+    if (!await prisma.post.findFirst({ where: { AND: [{ id: args.postId }, interactionPostWhere(context)] }, select: { id: true } })) {
+      return { ok: false, message: "Post unavailable" };
     }
     try {
       await prisma.likes.delete({

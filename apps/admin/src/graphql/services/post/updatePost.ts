@@ -9,6 +9,12 @@ import {
 import { revalidateTag } from "next/cache";
 
 import { mail } from "@/lib/mail";
+import {
+  editablePostWhere,
+  getPublicationAccess,
+  getPublicationSiteUrl,
+  PublicationAccess,
+} from "@/lib/publications";
 
 import { report } from "@/components/error";
 
@@ -24,7 +30,17 @@ import { textToSlug } from "@/utils/slug";
 
 export const updatePost = async (
   args: MutationUpdatePostArgs,
-  { prisma, session }: ResolverContext
+  {
+    prisma,
+    session,
+    publicationAccess,
+  }: {
+    prisma: ResolverContext["prisma"];
+    session?: {
+      user: { id: string; username?: string; avatar?: string };
+    } | null;
+    publicationAccess?: PublicationAccess | null;
+  }
 ): Promise<UpdatePostResponse> => {
   if (!session?.user.id) {
     return {
@@ -39,12 +55,42 @@ export const updatePost = async (
         message: "No arguments to create a post",
       };
     }
-    const existingPost = await prisma.post.findFirst({
-      where: { id: args.data.id },
-      include: {
-        tags: true,
-      },
-    });
+    const authorId = session.user.id;
+    if (typeof args.data.banned === "boolean") {
+      const admin = await prisma.author.findFirst({
+        where: { id: authorId, role: { name: Role.Admin } },
+        select: { id: true },
+      });
+      if (!admin)
+        return {
+          __typename: "PostError",
+          message: "Only a platform administrator can moderate posts",
+        };
+      const post = await prisma.post.update({
+        data: { banned: args.data.banned },
+        where: { id: args.data.id },
+      });
+      revalidateDiscoveryFeeds();
+      return mapPostToGraphql(post);
+    }
+    const access =
+      publicationAccess === undefined
+        ? await getPublicationAccess(prisma, authorId)
+        : publicationAccess;
+    if (
+      !access ||
+      (access.role === "writer" && args.data.type === PostTypes.Page)
+    ) {
+      return {
+        __typename: "PostError",
+        message: "You cannot update this post in the publication",
+      };
+    }
+    const postWhere = {
+      ...editablePostWhere(access, authorId),
+      id: args.data.id,
+    };
+    const existingPost = await prisma.post.findFirst({ where: postWhere });
 
     if (!existingPost) {
       return {
@@ -52,7 +98,6 @@ export const updatePost = async (
         message: "Current post not found to update",
       };
     }
-    const isAdmin = session.user.role === Role.Admin;
 
     const isFirstPublish =
       args.data.status === PostStatusOptions.Published &&
@@ -72,9 +117,7 @@ export const updatePost = async (
 
     const newPostArgs: Prisma.PostUpdateArgs = {
       data: {},
-      where: {
-        id: args.data.id,
-      },
+      where: postWhere,
     };
     if (
       args.data.status === PostStatusOptions.Trashed &&
@@ -82,22 +125,11 @@ export const updatePost = async (
     ) {
       // permanently delete the post
       await prisma.post.delete({
-        where: { id: args.data.id },
+        where: postWhere,
       });
       return {
         __typename: "PostTrashed",
         message: "Post deleted successfully",
-      };
-    }
-    const isBanned = isAdmin && typeof args.data.banned !== "undefined";
-    if (isBanned) {
-      await prisma.post.update({
-        data: { banned: args.data.banned! },
-        where: { id: args.data.id },
-      });
-      revalidateDiscoveryFeeds();
-      return {
-        ...mapPostToGraphql({ ...existingPost, banned: args.data.banned! }),
       };
     }
     if (args.data.title?.trim() || args.data.title === "") {
@@ -141,20 +173,11 @@ export const updatePost = async (
         ...args.data.stats,
       });
     }
-    if (args.data.slug) {
-      newPostArgs.data.slug = await slugify(
-        textToSlug(args.data.slug.split("/").pop() ?? ""),
-        existingPost.author_id,
-        existingPost.id
-      );
-    }
-    if (args.data.title && existingPost.slug.includes("untitled")) {
-      newPostArgs.data.slug = await slugify(
-        textToSlug(args.data.title.trim()),
-        existingPost.author_id,
-        existingPost.id
-      );
-    }
+    const requestedSlug =
+      args.data.slug?.split("/").pop() ||
+      (args.data.title && existingPost.slug.startsWith("untitled")
+        ? args.data.title.trim()
+        : null);
     if (args.data.createdAt) {
       if (new Date(args.data.createdAt) > new Date()) {
         return {
@@ -171,16 +194,10 @@ export const updatePost = async (
           message: "You cannot set a future date",
         };
       }
-      const post = await prisma.post.findFirst({
-        where: { id: args.data.id },
-      });
-      if (post == null) {
-        return {
-          __typename: "PostError",
-          message: "Post not found",
-        };
-      }
-      if (post.createdAt && post.createdAt > new Date(args.data.publishedAt)) {
+      if (
+        existingPost.createdAt &&
+        existingPost.createdAt > new Date(args.data.publishedAt)
+      ) {
         return {
           __typename: "PostError",
           message: "Published date cannot be before the created date",
@@ -213,15 +230,25 @@ export const updatePost = async (
     if (args.data.tags) {
       newPostArgs.data.tags = {
         set: [],
-        connectOrCreate: args.data.tags.map(({ name, slug }) => {
-          return {
-            create: { name, slug },
-            where: { name },
-          };
-        }),
+        connectOrCreate: args.data.tags
+          .filter((tag) => tag != null)
+          .map(({ name, slug }) => {
+            return {
+              create: { name, slug },
+              where: { name },
+            };
+          }),
       };
     }
-    const updatedPost = await prisma.post.update(newPostArgs);
+    const updatedPost = requestedSlug
+      ? await updatePostSlug(
+          prisma,
+          newPostArgs,
+          textToSlug(requestedSlug),
+          access,
+          existingPost.id
+        )
+      : await prisma.post.update(newPostArgs);
 
     if (existingPost.status === PostStatusOptions.Published || nowPublished) {
       revalidateDiscoveryFeeds();
@@ -234,34 +261,20 @@ export const updatePost = async (
       });
     }
 
-    // update content
-
-    if (updatedPost) {
-      await updateMenuOnTitleChange({
-        authorId: session.user.id,
-        isPage: updatedPost.type === PostTypes.Page,
-        prevOriginalName: existingPost.title,
-        originalName: updatedPost.title,
-        slug: updatedPost.slug,
-      });
-
-      if (isFirstPublish) {
-        const url = `https://${session.user.username}.letterpad.app/sitemap.xml`;
-        submitSitemap(url);
-      }
-    }
-
-    if (!updatedPost) {
-      return {
-        __typename: "PostError",
-        message: "Updated post not found",
-      };
-    }
+    await updateMenuOnTitleChange({
+      publication: access,
+      isPage: updatedPost.type === PostTypes.Page,
+      prevOriginalName: existingPost.title,
+      originalName: updatedPost.title,
+      slug: updatedPost.slug,
+    });
 
     if (isFirstPublish) {
+      const siteUrl = await getPublicationSiteUrl(prisma, access);
+      submitSitemap(`${siteUrl}/sitemap.xml`);
       const followers = await prisma.follows.findMany({
         where: {
-          following_id: session.user.id,
+          following_id: author.id,
         },
       });
 
@@ -272,9 +285,9 @@ export const updatePost = async (
               author_id: follower.follower_id,
               meta: convertNotificationMetaIn({
                 __typename: "PostNewMeta",
-                author_avatar: session.user.avatar,
-                author_name: session.user.username,
-                author_username: session.user.username,
+                author_avatar: author.avatar ?? "",
+                author_name: author.name ?? author.username ?? "",
+                author_username: author.username ?? "",
                 post_id: existingPost.id,
                 post_slug: existingPost.slug,
                 post_title: existingPost.title,
@@ -291,7 +304,7 @@ export const updatePost = async (
             replyTo: `"Admin" <admin@letterpad.app>`,
             to: `admin@letterpad.app`,
             subject: `New post published - ${existingPost.title}`,
-            html: `<p>Hi,</p><p>A new post has been published on your blog. <a href="https://${session.user.username}.letterpad.app/post/${existingPost.slug}">Click here</a> to view the post.</p><p>Regards,<br/>Letterpad</p>`,
+            html: `<p>Hi,</p><p>A new post has been published on your blog. <a href="${siteUrl}/post/${updatedPost.slug}">Click here</a> to view the post.</p><p>Regards,<br/>Letterpad</p>`,
           },
           false
         );
@@ -311,6 +324,41 @@ export const updatePost = async (
     };
   }
 };
+
+async function updatePostSlug(
+  prisma: ResolverContext["prisma"],
+  args: Prisma.PostUpdateArgs,
+  requestedSlug: string,
+  publication: PublicationAccess,
+  postId: string
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(
+        async (transaction) => {
+          const slug = await slugify(
+            requestedSlug,
+            publication,
+            postId,
+            transaction
+          );
+          return transaction.post.update({
+            ...args,
+            data: { ...args.data, slug },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      );
+    } catch (error) {
+      if (
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== "P2034" ||
+        attempt === 3
+      )
+        throw error;
+    }
+  }
+}
 
 function revalidateDiscoveryFeeds() {
   revalidateTag("letterpadLatestPosts");

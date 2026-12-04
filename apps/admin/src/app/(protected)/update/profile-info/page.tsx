@@ -62,7 +62,7 @@ export const UpdateProfile = () => {
 
     const result = await updateAuthor({
       ...author,
-      register_step: RegisterStep.SiteInfo,
+      register_step: RegisterStep.Registered,
       id: data.user.id,
     });
     const updatedAuthor = result.data?.updateAuthor;
@@ -72,7 +72,6 @@ export const UpdateProfile = () => {
       // document.dispatchEvent(event);
       if (
         updatedAuthor.register_step &&
-        updatedAuthor.register_step !== RegisterStep.Registered &&
         RegisterStep[updatedAuthor.register_step]
       ) {
         track({
@@ -83,10 +82,10 @@ export const UpdateProfile = () => {
         await update({
           username: updatedAuthor.username,
           name: updatedAuthor.name,
-          register_step: RegisterStep.SiteInfo,
+          register_step: RegisterStep.Registered,
         });
 
-        router.push(registrationPaths[updatedAuthor.register_step]);
+        router.push("/publications");
       }
     } else if (updatedAuthor?.__typename === "Failed") {
       Message().error({

@@ -1,24 +1,28 @@
 import { Navigation, NavigationType } from "letterpad-graphql";
 
 import { prisma } from "@/lib/prisma";
+import {
+  PublicationIdentity,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 interface UpdateMenuProps {
-  authorId: string;
+  publication: PublicationIdentity;
   isPage: boolean;
   slug: string;
   originalName?: string;
   prevOriginalName: string;
 }
 export async function updateMenuOnTitleChange(props: UpdateMenuProps) {
-  const { isPage, prevOriginalName, originalName, authorId, slug } = props;
+  const { isPage, prevOriginalName, originalName, publication, slug } = props;
 
   if (isPage) {
-    const author = await prisma.author.findFirst({
-      where: { id: authorId },
-      include: { setting: true },
+    const setting = await prisma.setting.findFirst({
+      where: publicationResourceWhere(publication),
+      select: { id: true, menu: true },
     });
-    if (!author) return false;
-    const jsonMenu = JSON.parse(author.setting?.menu || "[]") as Navigation[];
+    if (!setting) return false;
+    const jsonMenu = JSON.parse(setting.menu || "[]") as Navigation[];
 
     const updatedMenu = jsonMenu.map((item) => {
       if (
@@ -31,15 +35,9 @@ export async function updateMenuOnTitleChange(props: UpdateMenuProps) {
       return item;
     });
 
-    await prisma.author.update({
-      data: {
-        setting: {
-          update: {
-            menu: JSON.stringify(updatedMenu),
-          },
-        },
-      },
-      where: { id: authorId },
+    await prisma.setting.update({
+      data: { menu: JSON.stringify(updatedMenu) },
+      where: { id: setting.id },
     });
   }
 }

@@ -1,16 +1,23 @@
-import { QueryTagArgs, TagResponse, TagType } from "letterpad-graphql";
+import {
+  PostStatusOptions,
+  QueryTagArgs,
+  TagResponse,
+  TagType,
+} from "letterpad-graphql";
 import { cache } from "react";
 
 import { ResolverContext } from "@/graphql/context";
+import {
+  editablePostWhere,
+  publicationResourceWhere,
+} from "@/lib/publications";
 
 export const getTag = cache(
   async (
     args: QueryTagArgs,
-    { session, client_author_id, prisma }: ResolverContext
+    { session, publication, publicationAccess, prisma }: ResolverContext
   ): Promise<TagResponse> => {
-    const authorId = session?.user.id || client_author_id;
-
-    if (!authorId) {
+    if (!publication) {
       return {
         __typename: "Exception",
         message: "You dont have access to get this resource",
@@ -18,7 +25,19 @@ export const getTag = cache(
     }
 
     const tag = await prisma.tag.findFirst({
-      where: { slug: args.slug },
+      where: {
+        slug: args.slug,
+        posts: {
+          some:
+            publicationAccess && session?.user.id
+              ? editablePostWhere(publicationAccess, session.user.id)
+              : {
+                  ...publicationResourceWhere(publication),
+                  status: PostStatusOptions.Published,
+                  banned: false,
+                },
+        },
+      },
     });
 
     if (tag) {

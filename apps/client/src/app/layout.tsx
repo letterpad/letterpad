@@ -218,7 +218,11 @@ const Layout = async ({ children }) => {
           <SessionProvider>
             <main className="flex min-w-0 flex-1 flex-col">{children}</main>
             <div className="shrink-0 border-b-[1px] dark:border-gray-700">
-              <Footer author={me} settings={settings} />
+              <Footer
+                author={me}
+                settings={settings}
+                publication={data.publication}
+              />
             </div>
             <div id="modal-creatives" />
             <div id="modal-root" />

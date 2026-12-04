@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import { SettingsFragmentFragment } from 'letterpad-sdk';
+import { PublicationInfo, SettingsFragmentFragment } from 'letterpad-sdk';
 import { cookies, headers } from 'next/headers';
 import { ComponentType, FC } from 'react';
 
@@ -18,12 +18,14 @@ import { getApiRootUrl, getSessionUrl } from '../../../lib/utils/url';
 
 interface Props {
   settings: SettingsFragmentFragment;
+  publication?: PublicationInfo | null;
   isHome?: boolean;
   me: any;
   PreHeader?: ComponentType;
 }
 export const Navbar: FC<Props> = async ({
   settings,
+  publication,
   isHome = false,
   me,
   PreHeader,
@@ -103,7 +105,10 @@ export const Navbar: FC<Props> = async ({
               className="max-w-4xl md:text-lg font-sans"
               dangerouslySetInnerHTML={{
                 __html:
-                  settings.site_description || settings.site_tagline || me.name,
+                  settings.site_description ||
+                  settings.site_tagline ||
+                  publication?.name ||
+                  me.name,
               }}
             />
           </div>

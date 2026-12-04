@@ -1,0 +1,16 @@
+:80 {
+  handle /demo-inbox* {
+    reverse_proxy mailpit:8025
+  }
+  handle {
+    reverse_proxy admin:3000 {
+      header_up X-Forwarded-Proto https
+    }
+  }
+}
+
+:81 {
+  reverse_proxy client:3001 {
+    header_up X-Forwarded-Proto https
+  }
+}

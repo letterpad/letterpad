@@ -4,6 +4,7 @@ import { Metadata } from 'next';
 import { lazy } from 'react';
 
 import { getAuthorAndSettingsData, getPostData } from '@/data';
+import { getPublicationPostUrl } from '../../../../lib/utils/url';
 
 import { Post } from '@/features/post/post';
 
@@ -90,13 +91,22 @@ export async function generateMetadata({ params }): Promise<Metadata> {
       description: me.bio!,
     },
     alternates: {
-      canonical: `${settings.site_url}${post.slug}`,
+      canonical: getPublicationPostUrl(
+        data.publication?.site_url || settings.site_url,
+        post.slug
+      ),
     },
     openGraph: {
-      url: `${settings.site_url}${post.slug}`,
+      url: getPublicationPostUrl(
+        data.publication?.site_url || settings.site_url,
+        post.slug
+      ),
       title: post.title,
       description: post.excerpt!,
-      authors: [me.name!],
+      authors:
+        post.author?.__typename === 'Author' && post.author.name
+          ? [post.author.name]
+          : [],
       siteName: settings.site_title!,
       type: 'article',
       images: [

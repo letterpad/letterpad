@@ -2,8 +2,26 @@ import Link from '@/components/Link';
 
 import { PublishWithLetterpad } from './publishWithLetterpad';
 import { getApiRootUrl } from '../../lib/utils/url';
+import { PublicationInfo } from 'letterpad-sdk';
 
-export function Footer({ author, settings }) {
+export function Footer({
+  author,
+  settings,
+  publication,
+}: {
+  author: { name?: string | null; username?: string | null };
+  settings: { site_footer?: string | null; site_title?: string | null };
+  publication?: PublicationInfo | null;
+}) {
+  const identityLink = publication?.site_url
+    ? publication.site_url
+    : new URL(
+        `/@${author.username}?ref=blog-footer`,
+        getApiRootUrl()
+      ).toString();
+  const identityLabel = publication?.name
+    ? publication.name
+    : `${author.name}'s profile`;
   return (
     <footer
       id="site-footer"
@@ -24,14 +42,8 @@ export function Footer({ author, settings }) {
           <div>{`© ${new Date().getFullYear()}`}</div>
           <div>{` • `}</div>
           <div>
-            <Link
-              href={new URL(
-                `/@${author.username}?ref=blog-footer`,
-                getApiRootUrl()
-              ).toString()}
-              className="underline"
-            >
-              {author.name}'s Blog
+            <Link href={identityLink} className="underline">
+              {identityLabel}
             </Link>
           </div>
         </div>

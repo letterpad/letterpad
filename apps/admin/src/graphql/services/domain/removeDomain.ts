@@ -1,15 +1,16 @@
 import { RemoveDomainResponse } from "letterpad-graphql";
 
 import { ResolverContext } from "@/graphql/context";
+import { publicationResourceWhere } from "@/lib/publications";
 
 import { check } from "./check";
 import { managedDomainMessage, usesManagedDomains } from "./provider";
 
 export const removeDomain = async (
   _args: unknown,
-  { prisma, session }: ResolverContext
+  { prisma, publicationAccess }: ResolverContext
 ): Promise<RemoveDomainResponse> => {
-  if (!session?.user.id) {
+  if (publicationAccess?.role !== "owner") {
     return {
       ok: false,
       message: "No session found",
@@ -21,7 +22,7 @@ export const removeDomain = async (
   }
 
   const domain = await prisma.domain.findFirst({
-    where: { author_id: session.user.id },
+    where: publicationResourceWhere(publicationAccess),
   });
 
   if (!domain) {
@@ -45,7 +46,7 @@ export const removeDomain = async (
     await check(domain.name);
     // eslint-disable-next-line no-console
     console.log(json);
-    await prisma.domain.delete({ where: { author_id: session.user.id } });
+    await prisma.domain.delete({ where: { id: domain.id } });
 
     return { ok: true, message: "Domain removed" };
   } catch (err: any) {

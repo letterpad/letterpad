@@ -7,6 +7,7 @@ import {
   MeFragmentFragment,
   PageFragmentFragment,
   PostsFragmentFragment,
+  PublicationInfo,
   SettingsFragmentFragment,
 } from 'letterpad-sdk';
 import { headers } from 'next/headers';
@@ -76,7 +77,7 @@ export const getPostData = async (slug: string) => {
       return undefined;
     }
     // eslint-disable-next-line no-console
-    console.error("Could not load post", error);
+    console.error('Could not load post', error);
     return undefined;
   }
 };
@@ -190,6 +191,7 @@ export const getAuthorAndSettingsData = async () => {
     return data as {
       me: MeFragmentFragment;
       settings: SettingsFragmentFragment;
+      publication: PublicationInfo | null;
     };
   } catch (error) {
     if (

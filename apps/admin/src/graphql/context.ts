@@ -3,7 +3,6 @@ import { Author, Post, Setting, Tag } from "@prisma/client";
 import DataLoader from "dataloader";
 import { Like } from "letterpad-graphql";
 import { getServerSession as getServerSession1 } from "next-auth";
-import { andThen, pipe } from "ramda";
 
 import { prisma } from "@/lib/prisma";
 import { CLIENT_SESSION_COOKIE, readClientSession } from "@/lib/clientSso";
@@ -11,50 +10,64 @@ import { CLIENT_SESSION_COOKIE, readClientSession } from "@/lib/clientSso";
 import { SessionData } from "./types";
 import { options } from "../pages/api/auth/[...nextauth]";
 import {
-  findAuthorIdFromCustomDomain,
-  findAuthorIdFromLetterpadSubdomain,
-  findEmailFromToken,
-} from "../shared/getAuthorIdFromHeaders";
+  findPublicPublication,
+  PUBLICATION_HEADER,
+  PublicationAccess,
+  PublicationIdentity,
+  publicationCookieValue,
+  resolvePublicationAccess,
+} from "@/lib/publications";
 import { getHeader } from "../utils/headers";
 
 const isTest = process.env.NODE_ENV === "test";
 
-const cache: Record<string, string> = {};
-
-export const getResolverContext = async (request: Request) => {
+export const getResolverContext = async (
+  request: Request
+): Promise<{
+  session: { user: SessionData } | null;
+  client_author_id: string | null;
+  publication: PublicationIdentity | null;
+  publicationAccess: PublicationAccess | null;
+}> => {
   const authHeader = getHeader(request.headers, "authorization");
-  const identifierHeader = getHeader(request.headers, "identifier");
-  if (cache[`${authHeader}-${identifierHeader}`]) {
-    console.log(
-      `Found authorId from cache: ${cache[`${authHeader}-${identifierHeader}`]}`
-    );
-
+  const identifier = getHeader(request.headers, "identifier");
+  const publication = await findPublicPublication(
+    prisma,
+    authHeader,
+    identifier
+  );
+  if (publication) {
     return {
-      client_author_id: cache[`${authHeader}-${identifierHeader}`],
       session: null,
+      client_author_id: publication.owner_id,
+      publication,
+      publicationAccess: null,
     };
   }
 
-  let { authorId } = await pipe(
-    findEmailFromToken,
-    andThen(findAuthorIdFromLetterpadSubdomain),
-    andThen(findAuthorIdFromCustomDomain)
-  )({ authHeader, identifierHeader, authorId: null });
-
-  if (authorId) {
-    console.log(`Found author id from header: ${authorId}`);
-    cache[`${authHeader}-${identifierHeader}`] = authorId;
-  }
-
-  if (!authorId && !isTest) {
-    const session = (await getServerSession()) as unknown as {
-      user: SessionData;
-    };
+  if (!isTest && !authHeader && !identifier) {
+    const session = (await getServerSession()) as { user: SessionData } | null;
     if (session?.user?.id) {
-      return { session };
+      const publicationAccess = await resolvePublicationAccess(
+        prisma,
+        session.user.id,
+        request.headers.get(PUBLICATION_HEADER),
+        publicationCookieValue(request.headers.get("cookie"))
+      );
+      return {
+        session,
+        client_author_id: null,
+        publication: publicationAccess,
+        publicationAccess,
+      };
     }
   }
-  return { client_author_id: authorId, session: null };
+  return {
+    client_author_id: null,
+    session: null,
+    publication: null,
+    publicationAccess: null,
+  };
 };
 
 const batchAuthors = async (keys: readonly string[]) => {
@@ -110,7 +123,13 @@ const batchPosts = async (keys: readonly string[], fields: (keyof Post)[]) => {
         acc[key] = true;
         return acc;
       },
-      { title: true, id: true, author_id: true, type: true }
+      {
+        title: true,
+        id: true,
+        author_id: true,
+        publication_id: true,
+        type: true,
+      }
     ),
   });
   const postsMap: Record<string, (typeof posts)[0]> = {};
@@ -171,7 +190,7 @@ const batchTags = async (keys: readonly string[]) => {
     },
   });
 
-  const postTags = [] as Record<string, (typeof tags)[0][]>[];
+  const postTags: Record<string, (typeof tags)[0][]> = {};
 
   tags.forEach((tag) => {
     tag.posts.forEach((post) => {
