@@ -9,7 +9,6 @@ import { mapSettingToGraphql } from "@/graphql/resolvers/mapper";
 import { getRootUrl } from "@/shared/getRootUrl";
 import {
   defaultPublicationSiteUrl,
-  getPublicationAccess,
   PublicationAccess,
 } from "@/lib/publications";
 
@@ -20,11 +19,11 @@ export const updateSetting = async (
   {
     prisma,
     session,
-    publicationAccess,
+    publicationAccess: access,
   }: {
     prisma: ResolverContext["prisma"];
     session?: { user: { id: string } } | null;
-    publicationAccess?: PublicationAccess | null;
+    publicationAccess: PublicationAccess | null;
   }
 ): Promise<SettingResponse> => {
   if (!session?.user.id) {
@@ -33,10 +32,6 @@ export const updateSetting = async (
       message: "You are not authenticated",
     };
   }
-  const access =
-    publicationAccess === undefined
-      ? await getPublicationAccess(prisma, session.user.id)
-      : publicationAccess;
   if (access?.role !== "owner") {
     return {
       __typename: "UnAuthorized",
@@ -99,9 +94,11 @@ export const updateSetting = async (
     data: { ...data, publication_id: access.id },
     where: { id: setting.id },
   });
-  if (settings.site_title?.trim()) await prisma.publication.update({
-    where: { id: access.id }, data: { name: settings.site_title.trim() },
-  });
+  if (settings.site_title?.trim())
+    await prisma.publication.update({
+      where: { id: access.id },
+      data: { name: settings.site_title.trim() },
+    });
   return {
     ...mapSettingToGraphql(updated),
     site_url: updated.site_url || defaultPublicationSiteUrl(access.slug),

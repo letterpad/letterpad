@@ -11,7 +11,6 @@ import { revalidateTag } from "next/cache";
 import { mail } from "@/lib/mail";
 import {
   editablePostWhere,
-  getPublicationAccess,
   getPublicationSiteUrl,
   PublicationAccess,
 } from "@/lib/publications";
@@ -33,19 +32,25 @@ export const updatePost = async (
   {
     prisma,
     session,
-    publicationAccess,
+    publicationAccess: access,
   }: {
     prisma: ResolverContext["prisma"];
     session?: {
       user: { id: string; username?: string; avatar?: string };
     } | null;
-    publicationAccess?: PublicationAccess | null;
+    publicationAccess: PublicationAccess | null;
   }
 ): Promise<UpdatePostResponse> => {
   if (!session?.user.id) {
     return {
       __typename: "PostError",
       message: "Authentication failed",
+    };
+  }
+  if (!access) {
+    return {
+      __typename: "PostError",
+      message: "No publication access",
     };
   }
   try {
@@ -73,14 +78,7 @@ export const updatePost = async (
       revalidateDiscoveryFeeds();
       return mapPostToGraphql(post);
     }
-    const access =
-      publicationAccess === undefined
-        ? await getPublicationAccess(prisma, authorId)
-        : publicationAccess;
-    if (
-      !access ||
-      (access.role === "writer" && args.data.type === PostTypes.Page)
-    ) {
+    if (access.role === "writer" && args.data.type === PostTypes.Page) {
       return {
         __typename: "PostError",
         message: "You cannot update this post in the publication",

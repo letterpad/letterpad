@@ -10,18 +10,18 @@ import { report } from "@/components/error";
 import { ResolverContext } from "@/graphql/context";
 import { mapPostToGraphql } from "@/graphql/resolvers/mapper";
 import { slugify } from "@/graphql/resolvers/helpers";
-import { getPublicationAccess, PublicationAccess } from "@/lib/publications";
+import { PublicationAccess } from "@/lib/publications";
 
 export const createPost = async (
   args: MutationCreatePostArgs,
   {
     prisma,
     session,
-    publicationAccess,
+    publicationAccess: access,
   }: {
     prisma: ResolverContext["prisma"];
     session?: { user: { id: string } } | null;
-    publicationAccess?: PublicationAccess | null;
+    publicationAccess: PublicationAccess | null;
   },
   draftHtml?: string
 ): Promise<CreatePostResponse> => {
@@ -32,10 +32,6 @@ export const createPost = async (
     };
   }
 
-  const access =
-    publicationAccess === undefined
-      ? await getPublicationAccess(prisma, session.user.id)
-      : publicationAccess;
   if (
     !access ||
     (access.role === "writer" && args.data.type === PostTypes.Page)

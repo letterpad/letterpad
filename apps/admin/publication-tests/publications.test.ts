@@ -10,6 +10,9 @@ import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { deleteMedia } from "../src/graphql/services/media/deleteMedia";
+import { createPost } from "../src/graphql/services/post/createPost";
+import { updatePost } from "../src/graphql/services/post/updatePost";
+import { updateSetting } from "../src/graphql/services/setting/updateSetting";
 import {
   acceptPublicationInvite,
   createPublication,
@@ -119,6 +122,62 @@ test("creates a publication only when requested and keeps ownership unique", asy
       slug: "main-publication",
     })
   ).rejects.toMatchObject({ status: 409 });
+});
+
+test("publication writes reject unresolved scope even when the actor owns a publication", async () => {
+  const post = await prisma.post.create({
+    data: {
+      author_id: "owner",
+      publication_id: publicationId,
+      title: "Original draft",
+      slug: "original-draft",
+      html: "",
+      page_data: "{}",
+    },
+  });
+  const session = { user: { id: "owner" } };
+  const denied = await resolvePublicationAccess(
+    prisma,
+    "owner",
+    anotherPublicationId,
+    publicationId
+  );
+  expect(denied).toBeNull();
+
+  // Cover a rejected selection as well as a malformed call missing context.
+  const scopes = [
+    { prisma, session, publicationAccess: denied },
+    { prisma, session } as Parameters<typeof createPost>[1],
+  ];
+  for (const context of scopes) {
+    expect(
+      await createPost({ data: { title: "Disallowed creation" } }, context)
+    ).toMatchObject({ __typename: "PostError" });
+    expect(
+      await updatePost(
+        { data: { id: post.id, title: "Disallowed edit" } },
+        context
+      )
+    ).toMatchObject({ __typename: "PostError" });
+    expect(
+      await updateSetting(
+        { options: [{ site_title: "Disallowed settings edit" }] },
+        context
+      )
+    ).toMatchObject({ __typename: "UnAuthorized" });
+  }
+  expect(
+    await prisma.post.findUnique({ where: { id: post.id } })
+  ).toMatchObject({ title: "Original draft" });
+  expect(
+    await prisma.post.count({ where: { title: "Disallowed creation" } })
+  ).toBe(0);
+  expect(
+    await prisma.setting.findUnique({
+      where: { publication_id: publicationId },
+    })
+  ).toMatchObject({ site_title: "Main publication" });
+  await prisma.post.delete({ where: { id: post.id } });
 });
 
 test("resolves legacy owner tokens, publication tokens, platform subdomains and mapped domains", async () => {

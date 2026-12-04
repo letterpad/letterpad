@@ -215,6 +215,9 @@ const Query: QueryResolvers<ResolverContext> = {
 
 const Mutation: MutationResolvers<ResolverContext> = {
   async createPost(_parent, args, context) {
+    if (!context.publication || context.publicationAccess?.id !== context.publication.id) {
+      return { __typename: "PostError", message: "No publication access" };
+    }
     try {
       const response = await createPost(args, context);
       return response;
