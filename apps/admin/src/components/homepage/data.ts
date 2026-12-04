@@ -2,19 +2,16 @@ import { Prisma } from "@prisma/client";
 import { PostStatusOptions, PostTypes } from "letterpad-graphql";
 
 import { prisma } from "@/lib/prisma";
-import {
-  getHomepageCoverPhotos,
-  getHomepageReviews,
-  getWeeklyArticleViews,
-} from "@/lib/redis";
+import { getHomepageCoverPhotos, getHomepageReviews } from "@/lib/redis";
 
 import { getRootUrl } from "@/shared/getRootUrl";
 import { isPostgresDb } from "@/utils/utils";
 
 import { storyDescription, storyImages } from "./cover-content";
 import type { UnsplashCoverPhoto } from "./cover-photo";
+import { getWeeklyArticleReaders } from "./ga-weekly-readers";
 import { formatReadingTime } from "./reading-time";
-import { rankWeeklyIds } from "./weekly-views";
+import { rankWeeklyIds } from "./weekly-readers";
 
 const storySelect = {
   id: true,
@@ -137,13 +134,13 @@ async function getHomepageStoryFilter(): Promise<Prisma.PostWhereInput> {
 }
 
 export async function getHomepageStories(cursor?: string) {
-  const [where, views] = await Promise.all([
+  const [where, readers] = await Promise.all([
     getHomepageStoryFilter(),
     cursor
       ? Promise.resolve({} as Record<string, number>)
-      : getWeeklyArticleViews().catch(() => ({}) as Record<string, number>),
+      : getWeeklyArticleReaders().catch(() => ({}) as Record<string, number>),
   ]);
-  const rankedIds = rankWeeklyIds(views);
+  const rankedIds = rankWeeklyIds(readers);
   const eligible = rankedIds.length
     ? await prisma.post.findMany({
         where: { AND: [where, { id: { in: rankedIds } }] },
@@ -176,23 +173,19 @@ export async function getHomepageStories(cursor?: string) {
     const row = rankedById.get(id);
     if (!row) return [];
     const story = storyFromRow(row, photos || {});
-    return story ? [{ ...story, views: views[id] }] : [];
+    return story ? [{ ...story, readers: readers[id] }] : [];
   });
   const fresh = latestRows
     .map((row) => storyFromRow(row, photos || {}))
     .filter((story): story is HomepageStory => !!story);
-  const gridStories = cursor
-    ? []
-    : [
-        ...ranked,
-        ...fresh.filter((story) => !ranked.some((top) => top.id === story.id)),
-      ].slice(0, 6);
+  const gridIsRanked = ranked.length === 6;
+  const gridStories = cursor ? [] : gridIsRanked ? ranked : fresh.slice(0, 6);
   const gridIds = new Set(gridStories.map((story) => story.id));
   const remaining = fresh.filter((story) => !gridIds.has(story.id));
   const latest = remaining.slice(0, latestPageSize);
   return {
     gridStories,
-    gridIsRanked: ranked.length === 6,
+    gridIsRanked,
     latest,
     nextCursor:
       remaining.length > latestPageSize ? (latest.at(-1)?.id ?? null) : null,

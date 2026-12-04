@@ -5,7 +5,6 @@ import { getAuthorAndSettingsData, getPostData } from '@/data';
 
 import { ArticleAd } from './article-ad';
 import { ArticleEngagement } from './article-engagement';
-import { ArticleView } from './article-view';
 import { Post } from './post';
 import { StructuredData } from '../../components/structured-data';
 
@@ -67,7 +66,6 @@ export async function BlogPost(props) {
   return (
     <>
       <StructuredData data={jsonLd} />
-      {post.type === 'post' && <ArticleView postId={post.id} />}
       {post.type === 'post' && <ArticleEngagement postId={post.id} />}
       <Post
         post={post}
