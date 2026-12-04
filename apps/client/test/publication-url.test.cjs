@@ -28,3 +28,11 @@ test('canonical post URLs use publication identity and normalize path separators
 test('canonical post URLs preserve the relative route when no site URL is available', () => {
   assert.equal(getPublicationPostUrl(undefined, 'hello-world'), 'hello-world');
 });
+
+test('canonical post URLs normalize a missing GraphQL slug to the site root', () => {
+  assert.equal(
+    getPublicationPostUrl('https://publication.example/blog', null),
+    'https://publication.example/blog/'
+  );
+  assert.equal(getPublicationPostUrl(undefined, null), '/');
+});

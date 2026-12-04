@@ -57,7 +57,7 @@ it("hides owner-only sections from writers", async () => {
   const renderer = await renderSidebar("writer");
   const links = linksByHref(renderer);
   expect(links["/posts"]).toBe("Posts");
-  for (const href of ["/creatives", "/themes", "/domain-mapping", "/settings", "/subscribers"]) {
+  for (const href of ["/creatives", "/themes", "/domain-mapping", "/settings", "/subscribers", "/analytics"]) {
     expect(links[href]).toBeUndefined();
   }
   expect(links["/publications"]).toBe("Manage publications");

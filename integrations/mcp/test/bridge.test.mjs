@@ -9,11 +9,19 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 async function fixture() {
   const writes = [];
   const upstream = http.createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
     writes.push({
+      method: req.method,
       authorization: req.headers.authorization,
-      body: JSON.parse(body),
+      publicationId: req.headers["x-publication-id"],
+      body:
+        req.method === "PUT"
+          ? bytes.toString("utf8")
+          : bytes.length
+            ? JSON.parse(bytes.toString("utf8"))
+            : null,
     });
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ id: "fixture-draft", ok: true }));
@@ -47,17 +55,30 @@ async function fixture() {
   }
   return {
     writes,
-    async rpc(method, params) {
+    async rpc(method, params, publicationId) {
       const r = await fetch(`http://127.0.0.1:${port}/mcp`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
           authorization: "Bearer fixture-author-token",
+          ...(publicationId ? { "x-publication-id": publicationId } : {}),
         },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       });
       return r.json();
+    },
+    async upload(filename, publicationId) {
+      return fetch(`http://127.0.0.1:${port}/uploads`, {
+        method: "PUT",
+        headers: {
+          authorization: "Bearer fixture-author-token",
+          "content-type": "application/octet-stream",
+          "x-letterpad-filename": filename,
+          ...(publicationId ? { "x-publication-id": publicationId } : {}),
+        },
+        body: Buffer.from("image bytes"),
+      });
     },
     async close() {
       child.kill("SIGTERM");
@@ -100,6 +121,30 @@ test("Markdown reaches the author-scoped upstream unchanged", async () => {
     assert.equal(f.writes[0].authorization, "Bearer fixture-author-token");
     assert.equal(f.writes[0].body.body_format, "markdown");
     assert.equal(f.writes[0].body.op, "update");
+  } finally {
+    await f.close();
+  }
+});
+
+test("publication selection reaches private MCP writes and image uploads", async () => {
+  const f = await fixture();
+  try {
+    const result = await f.rpc(
+      "tools/call",
+      {
+        name: "update_my_profile",
+        arguments: { name: "Writer" },
+      },
+      "pub-fixture-1",
+    );
+    assert.ok(!result.result?.isError);
+    assert.equal(f.writes[0].publicationId, "pub-fixture-1");
+    assert.equal(f.writes[0].body.op, "update-profile");
+
+    const upload = await f.upload("cover.png", "pub-fixture-1");
+    assert.equal(upload.status, 201);
+    assert.equal(f.writes[1].method, "PUT");
+    assert.equal(f.writes[1].publicationId, "pub-fixture-1");
   } finally {
     await f.close();
   }

@@ -52,6 +52,7 @@ export const getData = async () => {
       props: {
         me,
         settings,
+        publication: data?.publication ?? null,
         posts: null as unknown as PostsFragmentFragment,
         page: null as unknown as PageFragmentFragment,
       },

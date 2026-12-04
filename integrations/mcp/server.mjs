@@ -22,16 +22,52 @@ function registerTools(server, api) {
   };
   const title = z.string().trim().min(1).max(190);
   const body = z.string().trim().min(1).max(60_000);
-  const body_format = z.enum(["plain", "markdown"]).optional().describe("Body format: plain (default, literal text) or markdown (safe semantic HTML). Raw HTML in Markdown is escaped.");
+  const body_format = z
+    .enum(["plain", "markdown"])
+    .optional()
+    .describe(
+      "Body format: plain (default, literal text) or markdown (safe semantic HTML). Raw HTML in Markdown is escaped.",
+    );
   const tag = z.string().trim().min(1).max(50);
-  const categories = z.array(z.enum([
-    "health-&-wellness", "technology", "travel-&-adventure", "entertainment",
-    "business-&-finance", "food-&-cooking", "personal-development", "science",
-    "sports", "art-&-creativity", "fashion", "environment", "education",
-    "philosophy", "social-media", "programming", "gaming", "photography",
-    "literature", "music", "film", "design", "entrepreneurship", "mindfulness",
-    "psychology", "sustainability", "history", "astronomy", "fitness", "diy-crafts",
-  ])).max(1).describe("Letterpad topic category. Supply zero or one category; [] clears it.");
+  const categories = z
+    .array(
+      z.enum([
+        "health-&-wellness",
+        "technology",
+        "travel-&-adventure",
+        "entertainment",
+        "business-&-finance",
+        "food-&-cooking",
+        "personal-development",
+        "science",
+        "sports",
+        "art-&-creativity",
+        "fashion",
+        "environment",
+        "education",
+        "philosophy",
+        "social-media",
+        "programming",
+        "gaming",
+        "photography",
+        "literature",
+        "music",
+        "film",
+        "design",
+        "entrepreneurship",
+        "mindfulness",
+        "psychology",
+        "sustainability",
+        "history",
+        "astronomy",
+        "fitness",
+        "diy-crafts",
+      ]),
+    )
+    .max(1)
+    .describe(
+      "Letterpad topic category. Supply zero or one category; [] clears it.",
+    );
   const cover_image_url = z
     .url()
     .max(255)
@@ -168,24 +204,43 @@ function registerTools(server, api) {
     true,
   );
 
-  const socialLink = z.string().trim().max(255).optional().describe("A handle, HTTPS URL, or an empty string to clear the link.");
+  const socialLink = z
+    .string()
+    .trim()
+    .max(255)
+    .optional()
+    .describe("A handle, HTTPS URL, or an empty string to clear the link.");
   register(
     "update_my_profile",
     "Change public fields on your own Letterpad author profile. Omitted fields and omitted social links are preserved.",
     z.strictObject({
       name: z.string().trim().min(1).max(100).optional(),
-      bio: z.string().trim().max(4000).optional().describe("Plain text. Send an empty string to clear the bio."),
+      bio: z
+        .string()
+        .trim()
+        .max(4000)
+        .optional()
+        .describe("Plain text. Send an empty string to clear the bio."),
       occupation: z.string().trim().max(100).optional(),
       company_name: z.string().trim().max(100).optional(),
       signature: z.string().trim().max(400).optional(),
-      avatar_url: z.string().trim().max(255).optional().describe("URL returned by upload_image, or an empty string to clear the avatar."),
-      social: z.strictObject({
-        twitter: socialLink,
-        facebook: socialLink,
-        instagram: socialLink,
-        github: socialLink,
-        linkedin: socialLink,
-      }).optional(),
+      avatar_url: z
+        .string()
+        .trim()
+        .max(255)
+        .optional()
+        .describe(
+          "URL returned by upload_image, or an empty string to clear the avatar.",
+        ),
+      social: z
+        .strictObject({
+          twitter: socialLink,
+          facebook: socialLink,
+          instagram: socialLink,
+          github: socialLink,
+          linkedin: socialLink,
+        })
+        .optional(),
     }),
     api.updateMyProfile,
   );
@@ -255,7 +310,11 @@ app.post(
     try {
       registerTools(
         server,
-        createLetterpadMcpClient(dataUrl, req.get("authorization")),
+        createLetterpadMcpClient(
+          dataUrl,
+          req.get("authorization"),
+          req.get("x-publication-id"),
+        ),
       );
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
@@ -298,7 +357,11 @@ app.put(
         .json({ error: "Provide an image and X-Letterpad-Filename header." });
     }
     try {
-      const api = createLetterpadMcpClient(dataUrl, req.get("authorization"));
+      const api = createLetterpadMcpClient(
+        dataUrl,
+        req.get("authorization"),
+        req.get("x-publication-id"),
+      );
       const image = await api.uploadImageFile(filename, req.body);
       return res.status(201).json(image);
     } catch (error) {

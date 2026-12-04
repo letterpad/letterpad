@@ -107,16 +107,23 @@ export const options = (req?: NextApiRequest): NextAuthOptions => ({
 
   callbacks: {
     async jwt({ token, user, trigger, session }) {
-      if (user?.email || trigger === "update") {
+      if (user?.email || trigger === "update" || token.register_step === RegisterStep.SiteInfo) {
         // Session updates are client input. Refresh profile and roles from the
         // database rather than allowing a browser to assign its own role.
         const email = user?.email || token.email;
         if (user?.email) token.ssoSessionId = randomUUID();
         const author = await prisma.author.findUnique({
           where: { email: email as string },
-          include: { role: true, membership: true },
+          include: { role: true, membership: true, owned_publication: { select: { id: true } } },
         });
         if (author) {
+          // Legacy site onboarding is satisfied by the migrated publication.
+          // Refresh old sessions too, so selecting that publication can open
+          // the dashboard instead of returning to the retired site-info step.
+          if (author.register_step === RegisterStep.SiteInfo && author.owned_publication) {
+            await prisma.author.update({ where: { id: author.id }, data: { register_step: RegisterStep.Registered } });
+            author.register_step = RegisterStep.Registered;
+          }
           token.id = author.id;
           token.email = author.email;
           token.username = author.username;

@@ -99,6 +99,9 @@ export const updateSetting = async (
     data: { ...data, publication_id: access.id },
     where: { id: setting.id },
   });
+  if (settings.site_title?.trim()) await prisma.publication.update({
+    where: { id: access.id }, data: { name: settings.site_title.trim() },
+  });
   return {
     ...mapSettingToGraphql(updated),
     site_url: updated.site_url || defaultPublicationSiteUrl(access.slug),

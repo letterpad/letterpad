@@ -3,6 +3,7 @@ import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { getPublicationSiteUrl, publicationCookieValue, PUBLICATION_HEADER, resolvePublicationAccess } from "@/lib/publications";
 
 import { getServerSession } from "@/graphql/context";
 
@@ -48,20 +49,13 @@ export async function GET(req: Request) {
     );
   }
 
-  const setting = await prisma.setting.findFirst({
-    where: {
-      author: {
-        id: session.user.id,
-      },
-    },
-    select: {
-      site_url: true,
-    },
-  });
-  let site_url = setting?.site_url!;
-  if (!setting?.site_url) {
-    site_url = `https://${session.user.username}.letterpad.app`;
-  }
+  const publication = await resolvePublicationAccess(prisma, session.user.id,
+    req.headers.get(PUBLICATION_HEADER), publicationCookieValue(req.headers.get("cookie")));
+  if (publication?.role !== "owner") return NextResponse.json(
+    { error: "Only the publication owner can view publication analytics" }, { status: 403 });
+  if (process.env.LETTERPAD_PREVIEW === "true") return NextResponse.json(
+    { error: "Analytics are disabled for the isolated preview" }, { status: 503 });
+  const site_url = await getPublicationSiteUrl(prisma, publication);
   const params = new URL(req.url).searchParams;
   const startDate = params.get("startDate");
   const endDate = params.get("endDate");

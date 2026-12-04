@@ -31,7 +31,7 @@ export function Footer({
         <div className="flex flex-col items-center  sm:mt-0 sm:items-end flex-1">
           <span
             dangerouslySetInnerHTML={{
-              __html: settings.site_footer,
+              __html: settings.site_footer ?? '',
             }}
             className="w-full text-gray-500 dark:text-gray-300 text-sm md:max-w-96"
           ></span>

@@ -2,7 +2,11 @@
  * Connect to Letterpad's MCP data endpoint. This module also runs without the
  * generated GraphQL client so the standalone MCP container can ship by itself.
  */
-export function createLetterpadMcpClient(dataUrl, authorization) {
+export function createLetterpadMcpClient(
+  dataUrl,
+  authorization,
+  publicationId,
+) {
   const endpoint = new URL(dataUrl);
   if (
     !["https:", "http:"].includes(endpoint.protocol) ||
@@ -15,6 +19,18 @@ export function createLetterpadMcpClient(dataUrl, authorization) {
       "Set LETTERPAD_MCP_DATA_URL to the Letterpad MCP data endpoint.",
     );
   }
+  if (
+    publicationId !== undefined &&
+    (typeof publicationId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(publicationId))
+  ) {
+    throw new Error(
+      "Publication ID must contain only letters, numbers, _ or -.",
+    );
+  }
+  const publicationHeader = publicationId
+    ? { "x-publication-id": publicationId }
+    : {};
 
   async function request(url, init) {
     let response;
@@ -31,10 +47,8 @@ export function createLetterpadMcpClient(dataUrl, authorization) {
     if (!response.ok) {
       if (
         typeof result?.error === "string" &&
-        (
-          response.status < 500 ||
-          result.error.startsWith("Image storage failed:")
-        )
+        (response.status < 500 ||
+          result.error.startsWith("Image storage failed:"))
       ) {
         throw Object.assign(new Error(result.error), {
           status: response.status,
@@ -68,7 +82,10 @@ export function createLetterpadMcpClient(dataUrl, authorization) {
   }
 
   function readPrivate(op, params) {
-    return read(op, params, { authorization: requireAuthorization() });
+    return read(op, params, {
+      authorization: requireAuthorization(),
+      ...publicationHeader,
+    });
   }
 
   function write(op, args) {
@@ -77,6 +94,7 @@ export function createLetterpadMcpClient(dataUrl, authorization) {
       headers: {
         authorization: requireAuthorization(),
         "content-type": "application/json",
+        ...publicationHeader,
       },
       body: JSON.stringify({ ...args, op }),
     });
@@ -103,6 +121,7 @@ export function createLetterpadMcpClient(dataUrl, authorization) {
           authorization: requireAuthorization(),
           "content-type": "application/octet-stream",
           "x-letterpad-filename": filename,
+          ...publicationHeader,
         },
         body: file,
       }),

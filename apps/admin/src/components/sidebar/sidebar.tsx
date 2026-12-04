@@ -27,7 +27,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
   const [details, setDetails] = useState<any>({});
   const [publicationRole, setPublicationRole] = useState<PublicationRole>(null);
   const pathname = usePathname();
-  const ownerOnlyHrefs = ["/creatives", "/themes", "/domain-mapping", "/settings", "/subscribers"];
+  const ownerOnlyHrefs = ["/creatives", "/themes", "/domain-mapping", "/settings", "/subscribers", "/analytics"];
   const visibleMenuGroups = menuGroups
     .map(({ label, items }) => ({
       label,
