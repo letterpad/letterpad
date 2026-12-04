@@ -1,7 +1,6 @@
 import { act, create, ReactTestInstance } from "react-test-renderer";
 
 import { prisma } from "@/lib/prisma";
-import { getWeeklyArticleViews } from "@/lib/redis";
 
 import Header from "@/components/header/Header";
 import {
@@ -15,6 +14,7 @@ import TopicPage, {
 } from "@/app/(public)/tag/[name]/page";
 import TopicsPage from "@/app/(public)/topics/page";
 
+import { getWeeklyArticleReaders } from "./ga-weekly-readers";
 import { Homepage } from "./index";
 import { EditorialTopicStory, StoryMeta, TopicStoryRow } from "./story";
 import { decodeTopicSlug } from "./topics";
@@ -70,7 +70,6 @@ jest.mock("@/lib/prisma", () => ({
 jest.mock("@/lib/redis", () => ({
   getHomepageReviews: async () => null,
   getHomepageCoverPhotos: async () => null,
-  getWeeklyArticleViews: jest.fn(async () => ({})),
 }));
 jest.mock("@/shared/getRootUrl", () => ({
   getRootUrl: () => "https://letterpad.example/",
@@ -91,6 +90,10 @@ jest.mock(
   { virtual: true }
 );
 jest.mock("./homepage.css", () => ({}));
+
+jest.mock("./ga-weekly-readers", () => ({
+  getWeeklyArticleReaders: jest.fn(async () => ({})),
+}));
 
 const stories = jest.mocked(prisma.post.findMany);
 const findPick = jest.mocked(prisma.post.findFirst);
@@ -195,7 +198,7 @@ beforeEach(() => {
     } as never);
   delete process.env.NEWSROOM_HOMEPAGE_URL;
   stories.mockReset().mockResolvedValue([]);
-  jest.mocked(getWeeklyArticleViews).mockReset().mockResolvedValue({});
+  jest.mocked(getWeeklyArticleReaders).mockReset().mockResolvedValue({});
   findPick.mockReset().mockResolvedValue(null);
   trending.mockReset().mockResolvedValue([]);
 });
@@ -299,10 +302,10 @@ it("renders the actual lead cover without repeated placeholder artwork on latest
   ).toHaveLength(0);
 });
 
-it("ranks six eligible stories by seven-day views and shows each story once across sections", async () => {
+it("ranks six eligible stories by seven-day active readers and shows each story once across sections", async () => {
   const top = Array.from({ length: 6 }, (_, index) => row(`top-${index}`));
   const latest = row("latest");
-  jest.mocked(getWeeklyArticleViews).mockResolvedValue({
+  jest.mocked(getWeeklyArticleReaders).mockResolvedValue({
     hidden: 10000,
     ...Object.fromEntries(top.map((story, index) => [story.id, 100 - index])),
   });
@@ -344,6 +347,34 @@ it("offers topics instead of repeating fresh stories when there are no eligible 
   expect(discovery.findByType("a").props.href).toBe("/topics");
   expect(storyLinks(root)).toHaveLength(2);
   expect(stories).toHaveBeenCalledTimes(1);
+});
+
+it("keeps refresh-only traffic out of the popular grid", async () => {
+  jest.mocked(getWeeklyArticleReaders).mockResolvedValue({ self: 1 });
+  const fresh = Array.from({ length: 6 }, (_, index) => row(`fresh-${index}`));
+  stories.mockResolvedValueOnce(fresh as never);
+  const { root } = create(await Homepage({}));
+  expect(root.findByProps({ id: "weekly-stories" }).children).toEqual([
+    "Discover stories",
+  ]);
+  expect(stories).toHaveBeenCalledTimes(1);
+});
+
+it("uses recent stories until six stories have a sufficient audience", async () => {
+  jest.mocked(getWeeklyArticleReaders).mockResolvedValue({ popular: 100 });
+  const fresh = Array.from({ length: 6 }, (_, index) => row(`fresh-${index}`));
+  stories
+    .mockResolvedValueOnce([{ id: "popular" }] as never)
+    .mockResolvedValueOnce(fresh as never)
+    .mockResolvedValueOnce([row("popular")] as never);
+  const { root } = create(await Homepage({}));
+  expect(root.findByProps({ id: "weekly-stories" }).children).toEqual([
+    "Discover stories",
+  ]);
+  const grid = root.findByProps({ className: "editorial-weekly-grid" });
+  expect(storyLinks(grid).map(({ props }) => props.href)).toEqual(
+    fresh.map((story) => `https://${story.id}.example/post/${story.id}`)
+  );
 });
 
 it("renders canonical reading time for numeric and legacy minute values and omits invalid values", async () => {

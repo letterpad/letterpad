@@ -1,10 +1,6 @@
 import { Redis } from "@upstash/redis";
 
 import type { UnsplashCoverPhoto } from "@/components/homepage/cover-photo";
-import {
-  sumWeeklyViews,
-  weeklyViewDates,
-} from "@/components/homepage/weekly-views";
 
 let client: Redis;
 
@@ -28,27 +24,6 @@ export async function getHomepageCoverPhotos(postIds: string[]) {
     "letterpad:homepage-covers:v1",
     ...new Set(postIds)
   );
-}
-
-const articleViewsKey = (date: string) => `letterpad:article-views:v1:${date}`;
-
-export async function incrementArticleView(postId: string) {
-  if (!client) throw new Error("Redis is not configured");
-  const key = articleViewsKey(new Date().toISOString().slice(0, 10));
-  // Only aggregate counts are stored; no visitor identifiers or cookies.
-  await client
-    .multi()
-    .hincrby(key, postId, 1)
-    .expire(key, 9 * 86400)
-    .exec();
-}
-
-export async function getWeeklyArticleViews() {
-  if (!client) return {};
-  const pipeline = client.pipeline();
-  for (const date of weeklyViewDates()) pipeline.hgetall(articleViewsKey(date));
-  const days = await pipeline.exec<Array<Record<string, number> | null>>();
-  return sumWeeklyViews(days);
 }
 
 export async function getHomepageReviews() {

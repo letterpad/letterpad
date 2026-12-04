@@ -31,7 +31,7 @@ function WeeklyStories({
       </h2>
       {ranked && (
         <p className="editorial-weekly-note">
-          The most-viewed stories from the past seven days.
+          Ranked by unique active readers over the past seven days.
         </p>
       )}
       <div className="editorial-weekly-grid">
