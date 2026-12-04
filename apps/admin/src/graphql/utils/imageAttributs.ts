@@ -9,7 +9,7 @@ export const getImageAttrs = (
   if (src.startsWith("data")) return { src };
   if (!sizes) sizes = [480, 720, 960, 1200, 1440, 1600, 2000];
   if (!srcSizes) srcSizes = `(max-width: 720px) 100vw, 720px`;
-  let base64Url = makeCloudinaryUrl(src, 30);
+  const base64Url = makeCloudinaryUrl(src, 30);
   if (src.startsWith("/")) {
     return {
       src,
@@ -32,10 +32,9 @@ export const getImageAttrs = (
   }
 
   if (url.hostname.includes("unsplash")) {
-    base64Url = makeUnsplashUrl(src, 30);
     const srcSet = sizes.map((w) => makeUnsplashImage(src, w)).join(", ");
     return {
-      src: base64Url,
+      src,
       sizes: srcSizes,
       srcSet: srcSet,
       loading: "lazy",
@@ -53,6 +52,7 @@ export const setResponsiveImages = (html: string, sizes?: number[]) => {
   const re = /<img\s+[^>]*src="([^"]*)"[^>]*>/g;
 
   const htmlWithResponsiveImages = html.replace(re, (str, src) => {
+    if (/\s+srcset\s*=/i.test(str)) return str;
     const attrs = getImageAttrs(src, sizes);
     if (Object.keys(attrs).length > 0) {
       let attrString = "";
@@ -85,7 +85,9 @@ export function makeUnsplashImage(src: string, width: number, extras = "") {
 }
 
 export function makeUnsplashUrl(src: string, width: number, extras = "") {
-  const url = new URL(src);
-  const baseUrl = `${url.protocol}//${url.hostname}${url.pathname}`;
-  return `${baseUrl}?w=${width}&auto=format&lossless=true${extras}`;
+  const url = new URL(src.replaceAll("&amp;", "&"));
+  url.searchParams.set("w", String(width));
+  url.searchParams.set("auto", "format");
+  url.searchParams.set("lossless", "true");
+  return `${url.origin}${url.pathname}${url.search}${extras}`;
 }
