@@ -45,8 +45,6 @@ export default function Composer(props: ComposerProps) {
   const [wordCount, setWordCount] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [query, setQuery] = useState("");
-  const [activeCommand, setActiveCommand] = useState(0);
   const insertMenuRef = useRef<HTMLDivElement>(null);
   const [insertTop, setInsertTop] = useState(0);
   const [hasSelection, setHasSelection] = useState(false);
@@ -163,23 +161,8 @@ export default function Composer(props: ComposerProps) {
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [expanded]);
 
-  useEffect(() => {
-    const menu = insertMenuRef.current;
-    const results = menu?.querySelector(".lp-menu-results");
-    const active = menu?.querySelector('[data-active="true"]');
-    if (!results || !active) return;
-
-    const viewport = results.getBoundingClientRect();
-    const row = active.getBoundingClientRect();
-    if (row.top < viewport.top) results.scrollTop += row.top - viewport.top;
-    if (row.bottom > viewport.bottom)
-      results.scrollTop += row.bottom - viewport.bottom;
-  }, [activeCommand, expanded, query]);
-
   if (!editor) return null;
   const openInsert = () => {
-    setQuery("");
-    setActiveCommand(0);
     setError("");
     setExpanded(true);
   };
@@ -412,6 +395,12 @@ export default function Composer(props: ComposerProps) {
       run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
+      group: "Media",
+      title: onMediaBrowse ? "Image" : "Image by URL",
+      symbol: "▧",
+      run: () => (onMediaBrowse ? onMediaBrowse() : open("Image URL")),
+    },
+    {
       group: "Text",
       title: "Bulleted list",
       symbol: "≡",
@@ -437,13 +426,6 @@ export default function Composer(props: ComposerProps) {
     },
     {
       group: "Media",
-      title: onMediaBrowse ? "Image" : "Image by URL",
-      symbol: "▧",
-      detail: onMediaBrowse ? "Upload or choose from Unsplash" : undefined,
-      run: () => (onMediaBrowse ? onMediaBrowse() : open("Image URL")),
-    },
-    {
-      group: "Media",
       title: "YouTube",
       symbol: "▷",
       run: () => open("YouTube URL"),
@@ -462,7 +444,7 @@ export default function Composer(props: ComposerProps) {
     },
     {
       group: "Advanced",
-      title: "Table of contents",
+      title: "Contents",
       symbol: "☷",
       run: () =>
         props.onContentsUnavailable
@@ -479,11 +461,7 @@ export default function Composer(props: ComposerProps) {
           },
         ]
       : []),
-  ].filter(({ group, title, detail }) =>
-    `${group} ${title} ${detail ?? ""}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
+  ];
   const runCommand = (command: (typeof commands)[number]) => {
     setExpanded(false);
     command.run();
@@ -608,67 +586,41 @@ export default function Composer(props: ComposerProps) {
                 event.preventDefault();
                 setExpanded(false);
                 editor.commands.focus();
+                return;
               }
-              if (event.target instanceof HTMLInputElement && commands.length) {
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                  event.preventDefault();
-                  const direction = event.key === "ArrowDown" ? 1 : -1;
-                  setActiveCommand(
-                    (index) =>
-                      (index + direction + commands.length) % commands.length,
-                  );
-                }
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  runCommand(commands[activeCommand]);
-                }
-              }
+
+              const steps: Record<string, number> = {
+                ArrowDown: 2,
+                ArrowUp: -2,
+                ArrowRight: 1,
+                ArrowLeft: -1,
+              };
+              const step = steps[event.key];
+              if (!step || !(event.target instanceof HTMLButtonElement)) return;
+              event.preventDefault();
+
+              const buttons = Array.from(
+                event.currentTarget.querySelectorAll("button"),
+              );
+              const index = buttons.indexOf(event.target);
+              buttons[index + step]?.focus();
             }}
           >
-            <div className="lp-menu-search">
-              <span className="lp-search-icon" aria-hidden="true" />
-              <input
-                autoFocus
-                aria-label="Search blocks"
-                placeholder="Search blocks…"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setActiveCommand(0);
-                }}
-              />
-              <kbd aria-hidden="true">Esc</kbd>
-            </div>
-            <div className="lp-menu-results">
-              {commands.map((command, index) => (
-                <div key={command.title}>
-                  {command.group !== commands[index - 1]?.group && (
-                    <div className="lp-menu-label">{command.group}</div>
-                  )}
-                  <button
-                    type="button"
-                    className="lp-command"
-                    data-group={command.group}
-                    data-active={index === activeCommand}
-                    onPointerMove={() => setActiveCommand(index)}
-                    onClick={() => runCommand(command)}
-                  >
-                    <span className="lp-command-icon" aria-hidden="true">
-                      {command.symbol}
-                    </span>
-                    <span className="lp-command-text">
-                      {command.title}
-                      {command.detail && <small>{command.detail}</small>}
-                    </span>
-                  </button>
-                </div>
-              ))}
-              {!commands.length && (
-                <p className="lp-menu-empty" role="status">
-                  No blocks found.
-                </p>
-              )}
-            </div>
+            {commands.map((command, index) => (
+              <button
+                key={command.title}
+                autoFocus={index === 0}
+                type="button"
+                className="lp-command"
+                data-group={command.group}
+                onClick={() => runCommand(command)}
+              >
+                <span className="lp-command-icon" aria-hidden="true">
+                  {command.symbol}
+                </span>
+                {command.title}
+              </button>
+            ))}
           </div>
         )}
         {error && !dialog && <p role="status">{error}</p>}
