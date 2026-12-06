@@ -1,4 +1,5 @@
 import { IImageAttrsResult } from "../types";
+import { parseFragment, serializeOuter } from "parse5";
 
 export const getImageAttrs = (
   src: string,
@@ -48,23 +49,122 @@ export const getImageAttrs = (
 
 export const setResponsiveImages = (html: string, sizes?: number[]) => {
   if (!sizes) sizes = [480, 720, 960, 1200, 1440, 1600, 2000];
-
-  const re = /<img\s+[^>]*src="([^"]*)"[^>]*>/g;
-
-  const htmlWithResponsiveImages = html.replace(re, (str, src) => {
-    if (/\s+srcset\s*=/i.test(str)) return str;
-    const attrs = getImageAttrs(src, sizes);
-    if (Object.keys(attrs).length > 0) {
-      let attrString = "";
-      Object.keys(attrs).forEach((key) => {
-        attrString += `${key}='${attrs[key]}' `;
-      });
-      return str.replace(`src="${src}"`, attrString);
+  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
+  const replacements: { start: number; end: number; html: string }[] = [];
+  const visit = (node: any) => {
+    if (node.tagName === "img" && node.sourceCodeLocation) {
+      const attrs = node.attrs as { name: string; value: string }[];
+      const get = (name: string) =>
+        attrs.find((attr) => attr.name === name)?.value;
+      const src = get("src");
+      const existingSrcset = get("srcset");
+      if (
+        src &&
+        (!existingSrcset || isLegacyThumbnailSrcset(src, existingSrcset))
+      ) {
+        // Recreate old Letterpad placeholders from the higher quality `src`
+        // when possible. Cloudinary's 30px `src` is itself a placeholder, so
+        // recover the asset origin from its matching old 30px srcset URL.
+        const responsiveSource = existingSrcset
+          ? originalImageUrl(src, existingSrcset)
+          : src;
+        const responsive = getImageAttrs(responsiveSource, sizes);
+        if (Object.keys(responsive).length) {
+          const set = (name: string, value: string) => {
+            const existing = attrs.find((attr) => attr.name === name);
+            if (existing) existing.value = value;
+            else attrs.push({ name, value });
+          };
+          for (const [name, value] of Object.entries(responsive)) {
+            set(name.toLowerCase(), String(value));
+          }
+          const location = node.sourceCodeLocation;
+          replacements.push({
+            start: location.startOffset,
+            end: location.endOffset,
+            html: serializeOuter(node),
+          });
+        }
+      }
     }
-    return str;
-  });
-  return htmlWithResponsiveImages;
+    for (const child of node.childNodes ?? []) visit(child);
+  };
+  visit(fragment);
+  for (const replacement of replacements.sort((a, b) => b.start - a.start)) {
+    html =
+      html.slice(0, replacement.start) +
+      replacement.html +
+      html.slice(replacement.end);
+  }
+  return html;
 };
+
+/** Replace only the old single-URL thumbnail srcset emitted by Letterpad. */
+function isLegacyThumbnailSrcset(src: string, srcset: string): boolean {
+  const candidate = srcset.trim();
+  // Author supplied srcsets have descriptors or multiple candidates.
+  if (!candidate || /\s/.test(candidate)) return false;
+  try {
+    const source = new URL(src);
+    const thumbnail = new URL(candidate);
+    if (
+      source.hostname.includes("cloudinary") &&
+      thumbnail.hostname === source.hostname
+    ) {
+      const sourceAsset = source.pathname.match(
+        /^(.*?\/v1\/blog-images\/)(.*)$/
+      );
+      const thumbAsset = thumbnail.pathname.match(
+        /^(.*?\/v1\/blog-images\/)(.*)$/
+      );
+      const width = thumbnail.pathname.match(
+        /(?:^|[,/])w_(\d+)(?:[,/]|$)/
+      )?.[1];
+      return Boolean(
+        sourceAsset &&
+          thumbAsset &&
+          sourceAsset[2] === thumbAsset[2] &&
+          width &&
+          Number(width) <= 30
+      );
+    }
+    if (
+      source.hostname.includes("unsplash") &&
+      thumbnail.hostname === source.hostname &&
+      source.pathname === thumbnail.pathname
+    ) {
+      const width = Number(thumbnail.searchParams.get("w"));
+      return Number.isFinite(width) && width > 0 && width <= 30;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function originalImageUrl(src: string, srcset: string): string {
+  try {
+    const source = new URL(src);
+    const thumbnail = new URL(srcset.trim());
+    if (
+      source.hostname.includes("cloudinary") &&
+      thumbnail.hostname === source.hostname
+    ) {
+      const sourceAsset = source.pathname.match(
+        /^(.*?)\/v1\/blog-images\/(.*)$/
+      );
+      const thumbAsset = thumbnail.pathname.match(
+        /^(.*?)\/v1\/blog-images\/(.*)$/
+      );
+      if (sourceAsset && thumbAsset && sourceAsset[2] === thumbAsset[2]) {
+        return `${source.origin}${sourceAsset[1]}/v1/blog-images/${sourceAsset[2]}`;
+      }
+    }
+  } catch {
+    // Let getImageAttrs preserve malformed and non-HTTP sources as-is.
+  }
+  return src;
+}
 
 function makeCloudinaryImage(src: string, width: number) {
   return `${makeCloudinaryUrl(src, width)} ${width}w`;
