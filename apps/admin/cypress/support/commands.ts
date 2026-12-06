@@ -44,16 +44,10 @@ Cypress.Commands.add("login", login);
 //-----
 function setContent({ title, content }: { title?: string; content?: string }) {
   if (!title && !content) return;
-  cy.window().should("have.property", "tinymce");
   if (title) {
-    cy.get("#title-editor").should("exist");
-    cy.wait(2000);
-    cy.window().then((win) => {
-      win.document.body.click();
-      //@ts-ignore
-      win.tinymce.get("title-editor").setContent(title);
-      // cy.wait("@UpdatePostMutation");
-    });
+    cy.get('#title-editor[contenteditable="true"]')
+      .clear()
+      .type(title, { parseSpecialCharSequences: false });
   }
   if (content) {
     const bodyEditors =
