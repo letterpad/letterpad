@@ -25,6 +25,7 @@ describe("Publishing", () => {
     cy.getTestId("postStatus").should("have.text", "published");
     cy.getTestId("close-drawer").click();
     cy.reload();
+    cy.get("#title-editor").should("contain.text", title);
     cy.get('[aria-label="Post body"][contenteditable="true"]').should(
       "contain.text",
       "Content written from cypress test."

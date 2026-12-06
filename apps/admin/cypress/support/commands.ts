@@ -51,22 +51,12 @@ function setContent({ title, content }: { title?: string; content?: string }) {
   }
   if (content) {
     const bodyEditors =
-      '[aria-label="Post body"][contenteditable="true"], #main-editor';
+      '[aria-label="Post body"][contenteditable="true"], #main-editor[contenteditable="true"]';
     cy.get(bodyEditors)
       .first()
-      .then(($editor) => {
-        if ($editor.attr("aria-label") === "Post body") {
-          cy.wrap($editor)
-            .clear()
-            .type(content, { parseSpecialCharSequences: false });
-        } else {
-          cy.window().then((win) => {
-            win.document.body.click();
-            //@ts-ignore
-            win.tinymce.get("main-editor").setContent(content);
-          });
-        }
-      });
+      .click()
+      .clear()
+      .type(content, { parseSpecialCharSequences: false });
   }
 }
 Cypress.Commands.add("setContent", setContent);
