@@ -86,6 +86,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      NEXT_PUBLIC_POST_EDITOR: tiptap
       CYPRESS_CACHE_FOLDER: ${{ github.workspace }}/.cache/Cypress
       DATABASE_URL: postgresql://letterpad:letterpad@127.0.0.1:5432/letterpad
       DIRECT_URL: postgresql://letterpad:letterpad@127.0.0.1:5432/letterpad

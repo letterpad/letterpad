@@ -1,6 +1,6 @@
 # Tiptap editor compatibility and rollout
 
-Tiptap remains opt-in. The homelab workflow defaults to `legacy`; only a manual dispatch with `post_editor=tiptap` embeds the editor flag. Those images use a `-tiptap` tag suffix, separate from the tag watched by the production poller. This change does not migrate stored posts or write during editor mount. Unsupported HTML opens in the classic editor, and the original source is retained until a user edit.
+Production builds from `master` use Tiptap with classic fallback. Manual workflow builds select `post_editor=legacy` or `post_editor=tiptap` and receive a matching `-legacy` or `-tiptap` tag suffix, separate from the tag watched by the production poller. Direct Docker builds retain the legacy default unless `LETTERPAD_POST_EDITOR=tiptap` is supplied. This change does not migrate stored posts or write during editor mount. Unsupported HTML opens in the classic editor, and the original source is retained until a user edit.
 
 ## Read-only export audit
 

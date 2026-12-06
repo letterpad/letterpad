@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 
-import { FileExplorer } from "@/components/file-explorer";
-import { useGetProModal } from "@/components/get-pro-modal-provider";
 import { useIsPaidMember } from "@/hooks/useIsPaidMember";
 
-import { usePostContext } from "../../context";
+import { FileExplorer } from "@/components/file-explorer";
+import { useGetProModal } from "@/components/get-pro-modal-provider";
+
+import Composer, { ComposerProps } from "./composer";
 import LegacyEditor from "../tinymce/tinymce";
 import { WordCount } from "../wordCount";
-import Composer, { ComposerProps } from "./composer";
+import { usePostContext } from "../../context";
 
 export default function TiptapPostEditor({
   text,

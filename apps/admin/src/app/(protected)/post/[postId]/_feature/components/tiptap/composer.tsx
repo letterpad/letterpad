@@ -1,15 +1,16 @@
 "use client";
 
-import { EditorContent, useEditor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/core";
 import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
+import { EditorContent, useEditor } from "@tiptap/react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { comparableHtml, extensions } from "./extensions";
-import { normalizeLegacyHtml } from "./legacy-html-compatibility.cjs";
 import "./composer.css";
 import "katex/dist/katex.min.css";
+
+import { comparableHtml, extensions } from "./extensions";
+import { normalizeLegacyHtml } from "./legacy-html-compatibility.cjs";
 
 type Image = {
   src: string;

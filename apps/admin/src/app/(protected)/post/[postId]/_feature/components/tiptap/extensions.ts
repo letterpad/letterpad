@@ -1,7 +1,7 @@
-import { Extension, Node, mergeAttributes } from "@tiptap/core";
+import { Extension, mergeAttributes,Node } from "@tiptap/core";
+import CodeBlock from "@tiptap/extension-code-block";
 import Placeholder from "@tiptap/extension-placeholder";
 import Youtube from "@tiptap/extension-youtube";
-import CodeBlock from "@tiptap/extension-code-block";
 import StarterKit from "@tiptap/starter-kit";
 import katex from "katex";
 

@@ -11,7 +11,7 @@ on:
         default: https://letterpad.app
         type: string
       post_editor:
-        description: Admin post editor (Tiptap remains opt-in until verified)
+        description: Editor for this isolated manual build (master uses Tiptap)
         required: true
         default: legacy
         type: choice
@@ -38,7 +38,8 @@ jobs:
         id: image
         env:
           ADMIN_URL: ${{ inputs.admin_url || 'https://letterpad.app' }}
-          POST_EDITOR: ${{ inputs.post_editor || 'legacy' }}
+          POST_EDITOR: ${{ inputs.post_editor || (github.ref == 'refs/heads/master' && 'tiptap') || 'legacy' }}
+          MANUAL_BUILD: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           if [[ ! "$ADMIN_URL" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]; then
             echo "Enter an HTTPS origin without a trailing slash or path."
@@ -48,9 +49,10 @@ jobs:
           echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}-homelab" >> "$GITHUB_OUTPUT"
           origin_hash=$(printf '%s' "$ADMIN_URL" | sha256sum | cut -c1-12)
           editor_suffix=''
-          if [[ "$POST_EDITOR" == tiptap ]]; then editor_suffix='-tiptap'; fi
+          if [[ "$MANUAL_BUILD" == true ]]; then editor_suffix="-${POST_EDITOR}"; fi
           echo "tag=${GITHUB_SHA}-${origin_hash}${editor_suffix}" >> "$GITHUB_OUTPUT"
           echo "origin_hash=$origin_hash" >> "$GITHUB_OUTPUT"
+          echo "post_editor=$POST_EDITOR" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
         id: buildx
@@ -60,9 +62,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/letterpad-build-cache/${{ matrix.app }}
-          key: letterpad-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.app }}-node22-next14-${{ steps.image.outputs.origin_hash }}-${{ inputs.post_editor || 'legacy' }}-${{ hashFiles('bun.lockb', 'turbo.json', 'apps/admin/package.json', 'apps/client/package.json', 'apps/admin/next.config.mjs', 'apps/client/next.config.mjs') }}-${{ github.sha }}
+          key: letterpad-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.app }}-node22-next14-${{ steps.image.outputs.origin_hash }}-${{ steps.image.outputs.post_editor }}-${{ hashFiles('bun.lockb', 'turbo.json', 'apps/admin/package.json', 'apps/client/package.json', 'apps/admin/next.config.mjs', 'apps/client/next.config.mjs') }}-${{ github.sha }}
           restore-keys: |
-            letterpad-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.app }}-node22-next14-${{ steps.image.outputs.origin_hash }}-${{ inputs.post_editor || 'legacy' }}-${{ hashFiles('bun.lockb', 'turbo.json', 'apps/admin/package.json', 'apps/client/package.json', 'apps/admin/next.config.mjs', 'apps/client/next.config.mjs') }}-
+            letterpad-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.app }}-node22-next14-${{ steps.image.outputs.origin_hash }}-${{ steps.image.outputs.post_editor }}-${{ hashFiles('bun.lockb', 'turbo.json', 'apps/admin/package.json', 'apps/client/package.json', 'apps/admin/next.config.mjs', 'apps/client/next.config.mjs') }}-
 
       - name: Restore Next.js and Turbo state into BuildKit
         uses: reproducible-containers/buildkit-cache-dance@6f699a72a59e4252f05a7435430009b77e25fe06
@@ -88,7 +90,7 @@ jobs:
           platforms: linux/arm64
           build-args: |
             LETTERPAD_ADMIN_URL=${{ steps.image.outputs.admin_url }}
-            LETTERPAD_POST_EDITOR=${{ inputs.post_editor || 'legacy' }}
+            LETTERPAD_POST_EDITOR=${{ steps.image.outputs.post_editor }}
           tags: ${{ steps.image.outputs.prefix }}-${{ matrix.app }}:${{ steps.image.outputs.tag }}
           cache-from: type=gha,version=2,scope=letterpad-arm64-${{ matrix.app }}-${{ steps.image.outputs.origin_hash }}
           cache-to: type=gha,version=2,scope=letterpad-arm64-${{ matrix.app }}-${{ steps.image.outputs.origin_hash }},mode=max,ignore-error=true

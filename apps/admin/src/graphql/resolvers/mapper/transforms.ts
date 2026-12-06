@@ -1,8 +1,5 @@
-import {
-  defaultTreeAdapter,
-  DefaultTreeAdapterMap,
-  parseFragment,
-} from "parse5";
+import { defaultTreeAdapter, DefaultTreeAdapterMap } from "parse5";
+
 import { renderEmptyLatexNodes } from "./formula-html.cjs";
 
 type DocumentFragment = DefaultTreeAdapterMap["documentFragment"];
