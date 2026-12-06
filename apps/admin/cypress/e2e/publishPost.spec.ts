@@ -6,6 +6,9 @@ describe("Publishing", () => {
     // cy.getTestId("close-cookie-banner").click();
     cy.getTestId("createPostBtn").click();
     cy.getTestId("postStatus").should("have.text", "draft");
+    cy.get('[aria-label="Post body"][contenteditable="true"]').should(
+      "be.visible"
+    );
 
     cy.setContent({ title, content: "Content written from cypress test." });
 
@@ -21,6 +24,29 @@ describe("Publishing", () => {
 
     cy.getTestId("postStatus").should("have.text", "published");
     cy.getTestId("close-drawer").click();
+    cy.reload();
+    cy.get("#title-editor").should("contain.text", title);
+    cy.get('[aria-label="Post body"][contenteditable="true"]').should(
+      "contain.text",
+      "Content written from cypress test."
+    );
+    cy.location("pathname").then((pathname) => {
+      cy.request("POST", "/api/graphql", {
+        query: `query ReopenedPost($id: String!) {
+          post(filters: { id: $id }) {
+            ... on Post { title html_draft stats { words } }
+          }
+        }`,
+        variables: { id: pathname.split("/").filter(Boolean).pop() },
+      }).then(({ body }) => {
+        expect(body.errors).to.be.undefined;
+        expect(body.data.post.title).to.equal(title);
+        expect(body.data.post.html_draft).to.contain(
+          "Content written from cypress test."
+        );
+        expect(body.data.post.stats.words).to.equal(5);
+      });
+    });
     cy.getTestId("back-button").click();
   });
 
@@ -34,7 +60,7 @@ describe("Publishing", () => {
     cy.getTestId("slugInp").should("have.value", slug + "-1");
   });
 
-  it.only("publish post with no tags and then with tags", () => {
+  it("publish post with no tags and then with tags", () => {
     cy.getTestId("createPostBtn").click();
     cy.setContent({
       title: "Another new post",

@@ -30,6 +30,7 @@ export const DefaultPost: FC<Props> = ({ post, loading }) => {
           </div>
           <FeaturedImage />
           <Editor
+            key={post.id}
             loading={loading}
             text={post.html_draft || ""}
             onChange={(html) => {
@@ -41,7 +42,7 @@ export const DefaultPost: FC<Props> = ({ post, loading }) => {
           />
         </div>
       </div>
-      <WordCount />
+      {process.env.NEXT_PUBLIC_POST_EDITOR !== "tiptap" && <WordCount />}
     </>
   );
 };

@@ -30,9 +30,11 @@ Cypress.Commands.add("getTestId", getTestId);
 
 //-----
 function login() {
-  cy.task("createSessionToken", { registerStep: "Registered" }).then((token) => {
-    cy.setCookie("next-auth.session-token", String(token));
-  });
+  cy.task("createSessionToken", { registerStep: "Registered" }).then(
+    (token) => {
+      cy.setCookie("next-auth.session-token", String(token));
+    }
+  );
   cy.setCookie("theme-preference", "dark");
   cy.visitPosts();
   cy.wait("@getSession");
@@ -42,25 +44,19 @@ Cypress.Commands.add("login", login);
 //-----
 function setContent({ title, content }: { title?: string; content?: string }) {
   if (!title && !content) return;
-  cy.window().should("have.property", "tinymce");
   if (title) {
-    cy.get("#title-editor").should("exist");
-    cy.wait(2000);
-    cy.window().then((win) => {
-      win.document.body.click();
-      //@ts-ignore
-      win.tinymce.get("title-editor").setContent(title);
-      // cy.wait("@UpdatePostMutation");
-    });
+    cy.get('#title-editor[contenteditable="true"]')
+      .clear()
+      .type(title, { parseSpecialCharSequences: false });
   }
   if (content) {
-    cy.get("#main-editor").should("exist");
-    cy.window().then((win) => {
-      win.document.body.click();
-      //@ts-ignore
-      win.tinymce.get("main-editor").setContent(content);
-      // cy.wait("@UpdatePostMutation");
-    });
+    const bodyEditors =
+      '[aria-label="Post body"][contenteditable="true"], #main-editor[contenteditable="true"]';
+    cy.get(bodyEditors)
+      .first()
+      .click()
+      .clear()
+      .type(content, { parseSpecialCharSequences: false });
   }
 }
 Cypress.Commands.add("setContent", setContent);

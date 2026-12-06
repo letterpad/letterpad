@@ -25,8 +25,10 @@ RUN --mount=type=cache,id=letterpad-shared-turbo,target=/tmp/letterpad-turbo-cac
 
 FROM workspace AS app-build
 ARG LETTERPAD_ADMIN_URL
+ARG LETTERPAD_POST_EDITOR=legacy
 ENV NEXT_PUBLIC_ROOT_URL=${LETTERPAD_ADMIN_URL} \
     NEXT_PUBLIC_API_URL=${LETTERPAD_ADMIN_URL}/api/graphql \
+    NEXT_PUBLIC_POST_EDITOR=${LETTERPAD_POST_EDITOR} \
     NEXT_TELEMETRY_DISABLED=1
 
 FROM app-build AS admin-build
