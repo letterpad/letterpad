@@ -1,0 +1,28 @@
+export const codeBlockLanguages = [
+  ["plaintext", "Plain text"],
+  ["bash", "Bash"],
+  ["c", "C"],
+  ["cpp", "C++"],
+  ["csharp", "C#"],
+  ["css", "CSS"],
+  ["dockerfile", "Dockerfile"],
+  ["go", "Go"],
+  ["graphql", "GraphQL"],
+  ["java", "Java"],
+  ["javascript", "JavaScript"],
+  ["json", "JSON"],
+  ["kotlin", "Kotlin"],
+  ["markdown", "Markdown"],
+  ["markup", "HTML / XML"],
+  ["php", "PHP"],
+  ["python", "Python"],
+  ["r", "R"],
+  ["ruby", "Ruby"],
+  ["rust", "Rust"],
+  ["sql", "SQL"],
+  ["swift", "Swift"],
+  ["typescript", "TypeScript"],
+  ["yaml", "YAML"],
+] as const;
+
+export type CodeBlockLanguage = (typeof codeBlockLanguages)[number][0];
