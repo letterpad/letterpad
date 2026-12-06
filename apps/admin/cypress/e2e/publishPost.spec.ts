@@ -30,6 +30,23 @@ describe("Publishing", () => {
       "contain.text",
       "Content written from cypress test."
     );
+    cy.location("pathname").then((pathname) => {
+      cy.request("POST", "/api/graphql", {
+        query: `query ReopenedPost($id: String!) {
+          post(filters: { id: $id }) {
+            ... on Post { title html_draft stats { words } }
+          }
+        }`,
+        variables: { id: pathname.split("/").filter(Boolean).pop() },
+      }).then(({ body }) => {
+        expect(body.errors).to.be.undefined;
+        expect(body.data.post.title).to.equal(title);
+        expect(body.data.post.html_draft).to.contain(
+          "Content written from cypress test."
+        );
+        expect(body.data.post.stats.words).to.equal(5);
+      });
+    });
     cy.getTestId("back-button").click();
   });
 

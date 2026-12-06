@@ -57,6 +57,17 @@ export const WordCount = () => {
 };
 
 WordCount.getStats = () => {
+  const tiptap = document.querySelector<HTMLElement>(
+    '#main-editor [aria-label="Post body"][contenteditable="true"]'
+  );
+  if (tiptap) {
+    const text = tiptap.innerText;
+    return {
+      words: text.trim() ? text.trim().split(/\s+/).length : 0,
+      characters: text.length,
+      spaceless_characters: text.replace(/\s/g, "").length,
+    };
+  }
   const editor = window["tinymce"]?.activeEditor;
   if (!editor) return {};
   const wordcountPlugin = editor?.plugins?.wordcount?.body;
