@@ -295,38 +295,35 @@ export function comparableHtml(html: string): string {
     const result: unknown[] = [];
     let inline: ChildNode[] = [];
     const flushInline = () => {
+      while (
+        inline[0]?.nodeType === 3 &&
+        /^[\t\n\f\r ]*$/.test(inline[0].textContent ?? "")
+      )
+        inline.shift();
+      while (
+        inline.at(-1)?.nodeType === 3 &&
+        /^[\t\n\f\r ]*$/.test(inline.at(-1)!.textContent ?? "")
+      )
+        inline.pop();
       if (!inline.length) return;
+      if (
+        inline.every((node) => node.nodeType === 3 && !node.textContent?.trim())
+      ) {
+        inline = [];
+        return;
+      }
       const wrapper = document.createElement("p");
       for (const node of inline) wrapper.append(node.cloneNode(true));
       result.push(encode(wrapper));
       inline = [];
     };
-    children.forEach((node, index) => {
+    children.forEach((node) => {
       if (
         node instanceof Element &&
         blockTags.has(node.tagName.toLowerCase())
       ) {
         flushInline();
         result.push(encode(node));
-      } else if (
-        node.nodeType === 3 &&
-        !node.textContent?.trim() &&
-        children
-          .slice(0, index)
-          .some(
-            (item) =>
-              item instanceof Element &&
-              blockTags.has(item.tagName.toLowerCase())
-          ) &&
-        children
-          .slice(index + 1)
-          .some(
-            (item) =>
-              item instanceof Element &&
-              blockTags.has(item.tagName.toLowerCase())
-          )
-      ) {
-        flushInline();
       } else {
         inline.push(node);
       }
@@ -347,7 +344,23 @@ export function comparableHtml(html: string): string {
     const result: unknown[] = [];
     let inline: ChildNode[] = [];
     const flushInline = () => {
+      while (
+        inline[0]?.nodeType === 3 &&
+        /^[\t\n\f\r ]*$/.test(inline[0].textContent ?? "")
+      )
+        inline.shift();
+      while (
+        inline.at(-1)?.nodeType === 3 &&
+        /^[\t\n\f\r ]*$/.test(inline.at(-1)!.textContent ?? "")
+      )
+        inline.pop();
       if (!inline.length) return;
+      if (
+        inline.every((node) => node.nodeType === 3 && !node.textContent?.trim())
+      ) {
+        inline = [];
+        return;
+      }
       const paragraph = document.createElement("p");
       inline.forEach((node) => paragraph.append(node.cloneNode(true)));
       result.push(encode(paragraph));
@@ -355,17 +368,10 @@ export function comparableHtml(html: string): string {
     };
     const isBlock = (node: ChildNode) =>
       node instanceof Element && blockTags.has(node.tagName.toLowerCase());
-    children.forEach((node, index) => {
+    children.forEach((node) => {
       if (isBlock(node)) {
         flushInline();
         result.push(encode(node));
-      } else if (
-        node.nodeType === 3 &&
-        !node.textContent?.trim() &&
-        children.slice(0, index).some(isBlock) &&
-        children.slice(index + 1).some(isBlock)
-      ) {
-        flushInline();
       } else {
         inline.push(node);
       }

@@ -34,6 +34,7 @@ buildSync({
 
 const fixtures = [
   `plain root text <em>with <strong>nested marks</strong></em> and exact spacing`,
+  `<p>before</p> <strong>inline</strong> <em>marks</em> <p>after</p><blockquote>\n<p>formatted quote</p>\n</blockquote>\n<ul>\n<li>formatted list</li>\n</ul>`,
   `<h2 id="intro"><em><strong>Bold</strong></em> <u>underlined</u> <del>deleted</del></h2><p><em>a<strong>b</strong>c</em> <strike>old</strike></p><blockquote>quote <a href="https://example.com" title="Source">quoted</a></blockquote><ol start="3"><li>First<ul><li>Nested</li></ul></li></ol><ul><li>one</li><li>two</li></ul><pre class="language-python"><code class="lang-javascript">  one\n\ttwo\n</code></pre>`,
   `<figure class="image" contenteditable="false"><img src="https://images.example.test/photo?x=1&amp;y=2" alt="A tree" title="Tree" width="960" height="640" loading="lazy" srcset="https://images.example.test/photo?w=480 480w" sizes="100vw" data-mce-selected="1"><figcaption contenteditable="true">Photo <strong>credit</strong> <a href="https://example.test/credit">link</a></figcaption></figure><p class="letterpad-katex" data-latex="x^2 + y^2 = z^2"></p><nav data-letterpad-contents="" aria-label="Table of contents"><ul><li><p><a href="#intro">Intro</a></p></li></ul></nav>`,
   `<div data-youtube-video><iframe src="https://www.youtube.com/embed/abc123?start=30&amp;rel=1" width="640" height="360" allowfullscreen frameborder="0"></iframe></div>`,
