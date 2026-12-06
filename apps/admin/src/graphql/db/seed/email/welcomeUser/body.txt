@@ -13,5 +13,7 @@ To help you with getting started here are 3 things you should do to make your bl
 
 If you get stuck, feel free to reach out to us as - <a href="mailto:admin@letterpad.app">Email</a> or simply reply to this email.
 
+To follow Letterpad development and chat with other users, join our <a href="https://discord.gg/n89rCNnzRw" target="_blank">Discord community</a>.
+
 Happy Blogging!
 Abhishek
