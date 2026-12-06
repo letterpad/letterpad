@@ -11,6 +11,7 @@ import "katex/dist/katex.min.css";
 
 import { comparableHtml, extensions } from "./extensions";
 import { normalizeLegacyHtml } from "./legacy-html-compatibility.cjs";
+import { codeBlockLanguages } from "./code-block-languages";
 
 type Image = {
   src: string;
@@ -36,6 +37,7 @@ type Dialog =
   | "Link"
   | "Image URL"
   | "YouTube URL"
+  | "Code block"
   | "LaTeX"
   | "Writing assistant";
 
@@ -340,6 +342,8 @@ export default function Composer(props: ComposerProps) {
       } finally {
         if (!controller.signal.aborted) setPending(false);
       }
+    } else if (dialog === "Code block") {
+      editor.chain().focus().setCodeBlock({ language: value }).run();
     } else if (dialog === "LaTeX") {
       const chain = editor.chain().focus();
       if (editor.isActive("formula"))
@@ -448,7 +452,7 @@ export default function Composer(props: ComposerProps) {
       group: "Advanced",
       title: "Code block",
       symbol: "</>",
-      run: () => editor.chain().focus().toggleCodeBlock().run(),
+      run: () => open("Code block"),
     },
     {
       group: "Advanced",
@@ -503,19 +507,34 @@ export default function Composer(props: ComposerProps) {
       {dialog && (
         <form className="lp-dialog" onSubmit={submit}>
           <label>
-            {dialog}
-            <input
-              autoFocus
-              name="value"
-              required
-              defaultValue={
-                dialog === "LaTeX"
-                  ? editor.getAttributes("formula").latex
-                  : dialog === "Link"
-                    ? editor.getAttributes("link").href
-                    : undefined
-              }
-            />
+            {dialog === "Code block" ? "Language" : dialog}
+            {dialog === "Code block" ? (
+              <select
+                autoFocus
+                name="value"
+                aria-label="Code block language"
+                defaultValue="plaintext"
+              >
+                {codeBlockLanguages.map(([value, label]) => (
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                autoFocus
+                name="value"
+                required
+                defaultValue={
+                  dialog === "LaTeX"
+                    ? editor.getAttributes("formula").latex
+                    : dialog === "Link"
+                      ? editor.getAttributes("link").href
+                      : undefined
+                }
+              />
+            )}
           </label>
           {dialog === "Image URL" && (
             <>

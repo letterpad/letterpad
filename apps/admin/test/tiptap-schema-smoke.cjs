@@ -54,6 +54,7 @@ const fixtures = [
     await page.setContent(
       "<!doctype html><html><body><div id=editor></div><div id=composer></div></body></html>"
     );
+    await page.addStyleTag({ path: join(tiptapDir, "composer.css") });
     await page.addScriptTag({ path: bundle });
     const results = [];
     for (const html of fixtures) {
@@ -138,6 +139,63 @@ const fixtures = [
     await editor.press("End");
     await editor.pressSequentially("!");
     await page.waitForFunction(() => window.composerProbe.changes.length > 0);
+    await page.evaluate(() => window.unmountComposer());
+
+    const code = "const answer = 42;\n  exact spacing  ";
+    await page.evaluate(
+      (text) =>
+        window.mountComposer(
+          `<pre><code class="language-javascript">${text}</code></pre>`
+        ),
+      code
+    );
+    await page.waitForFunction(() =>
+      document.querySelector('[aria-label="Code block language"]')
+    );
+    assert.equal(
+      await page.locator('[aria-label="Code block language"]').inputValue(),
+      "javascript"
+    );
+    assert.equal(
+      await page.locator(".lp-code-block .lp-code-content").innerText(),
+      code,
+      "rendered highlighting must retain exact code text"
+    );
+    assert.ok(
+      (await page.locator(".lp-code-block .hljs-keyword").count()) > 0,
+      "JavaScript keywords should receive syntax highlighting"
+    );
+    assert.deepEqual(
+      await page.evaluate(() => window.composerProbe),
+      { changes: [], unsupported: [] },
+      "highlighting legacy code on mount must not rewrite its HTML"
+    );
+    await page
+      .locator('[aria-label="Code block language"]')
+      .selectOption("python");
+    await page.waitForFunction(() => window.composerProbe.changes.length > 0);
+    const changedCode = await page.evaluate(() =>
+      window.composerProbe.changes.at(-1)
+    );
+    assert.match(changedCode, /language-python/);
+    assert.match(changedCode, /const answer = 42;\n  exact spacing  /);
+    assert.doesNotMatch(changedCode, /hljs-|lp-code-toolbar/);
+    await page.evaluate(() => window.unmountComposer());
+
+    await page.evaluate(() => window.mountComposer("<p>insert here</p>"));
+    await page.evaluate(() =>
+      document.querySelector('[aria-label="Insert block"]').click()
+    );
+    await page.getByRole("button", { name: "Code block" }).click();
+    await page
+      .getByRole("combobox", { name: "Code block language" })
+      .selectOption("typescript");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await page.waitForFunction(() => window.composerProbe.changes.length > 0);
+    const insertedCode = await page.evaluate(() =>
+      window.composerProbe.changes.at(-1)
+    );
+    assert.match(insertedCode, /language-typescript/);
     await page.evaluate(() => window.unmountComposer());
 
     await page.evaluate(() =>

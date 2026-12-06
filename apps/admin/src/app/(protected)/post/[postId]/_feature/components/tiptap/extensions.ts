@@ -1,9 +1,14 @@
-import { Extension, mergeAttributes,Node } from "@tiptap/core";
-import CodeBlock from "@tiptap/extension-code-block";
+import { Extension, mergeAttributes, Node } from "@tiptap/core";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Placeholder from "@tiptap/extension-placeholder";
 import Youtube from "@tiptap/extension-youtube";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import dockerfile from "highlight.js/lib/languages/dockerfile";
 import katex from "katex";
+import { common, createLowlight } from "lowlight";
+
+import CodeBlockView from "./code-block-view";
 
 const imageAttributes = {
   src: { default: null },
@@ -117,7 +122,31 @@ const Contents = Node.create({
   ],
 });
 
-const LegacyCodeBlock = CodeBlock.extend({
+const lowlight = createLowlight(common);
+lowlight.register({ dockerfile });
+lowlight.registerAlias({
+  dockerfile: ["docker"],
+  javascript: ["js", "jsx"],
+  shell: ["bash", "sh"],
+  typescript: ["ts", "tsx"],
+  xml: ["html", "markup"],
+});
+
+const LegacyCodeBlock = CodeBlockLowlight.extend({
+  addOptions() {
+    return {
+      ...this.parent?.(),
+      lowlight,
+      defaultLanguage: "plaintext",
+      languageClassPrefix: "language-",
+      exitOnTripleEnter: true,
+      exitOnArrowDown: true,
+      exitOnArrowUp: true,
+      enableTabIndentation: false,
+      tabSize: 4,
+      HTMLAttributes: {},
+    };
+  },
   addAttributes() {
     const parent = this.parent?.() ?? {};
     const parentLanguage =
@@ -148,6 +177,9 @@ const LegacyCodeBlock = CodeBlock.extend({
         rendered: false,
       },
     };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(CodeBlockView);
   },
 });
 
