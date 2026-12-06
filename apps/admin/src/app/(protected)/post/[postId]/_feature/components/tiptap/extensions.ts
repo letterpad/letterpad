@@ -1,6 +1,7 @@
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import Youtube from "@tiptap/extension-youtube";
+import CodeBlock from "@tiptap/extension-code-block";
 import StarterKit from "@tiptap/starter-kit";
 import katex from "katex";
 
@@ -39,7 +40,7 @@ const CaptionedImage = Node.create({
           parseHTML: (element: HTMLElement) =>
             element.querySelector("img")?.getAttribute(name) ?? null,
         },
-      ]),
+      ])
     );
     return {
       ...attributes,
@@ -116,10 +117,46 @@ const Contents = Node.create({
   ],
 });
 
+const LegacyCodeBlock = CodeBlock.extend({
+  addAttributes() {
+    const parent = this.parent?.() ?? {};
+    const parentLanguage =
+      (parent as { language?: Record<string, unknown> }).language ?? {};
+    return {
+      ...parent,
+      language: {
+        ...parentLanguage,
+        parseHTML: (element: HTMLElement) => {
+          const languageFrom = (candidate: Element | null) => {
+            const className = candidate?.getAttribute("class") ?? "";
+            return (
+              className
+                .split(/\s+/)
+                .find(
+                  (name) =>
+                    name.startsWith("language-") || name.startsWith("lang-")
+                )
+                ?.replace(/^(?:language-|lang-)/, "") ?? null
+            );
+          };
+          // TinyMCE sometimes writes a stale language on <code> while the
+          // actual language is on <pre>. Keep the parent value authoritative.
+          return (
+            languageFrom(element) ?? languageFrom(element.querySelector("code"))
+          );
+        },
+        rendered: false,
+      },
+    };
+  },
+});
+
 export const extensions = [
   StarterKit.configure({
+    codeBlock: false,
     link: { openOnClick: false, HTMLAttributes: { target: null, rel: null } },
   }),
+  LegacyCodeBlock,
   Placeholder.configure({ placeholder: "Write your story here…" }),
   Youtube.configure({ controls: true }),
   Image,
@@ -132,22 +169,209 @@ export const extensions = [
 export function comparableHtml(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
+  const blockTags = new Set([
+    "p",
+    "div",
+    "blockquote",
+    "pre",
+    "ul",
+    "ol",
+    "li",
+    "hr",
+    "figure",
+    "nav",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "img",
+  ]);
+  const inlineOnlyContainers = new Set(["li", "blockquote"]);
+  const aliases: Record<string, string> = {
+    b: "strong",
+    i: "em",
+    del: "s",
+    strike: "s",
+  };
+  const markRanks: Record<string, number> = {
+    strong: 0,
+    b: 0,
+    em: 1,
+    i: 1,
+    u: 2,
+    s: 3,
+    del: 3,
+    strike: 3,
+    code: 4,
+    a: 5,
+  };
+  const markNames = new Set(Object.keys(markRanks));
+  const marksFor = (marks: Array<{ tag: string; attrs: unknown[] }>) =>
+    marks
+      .map((mark) => ({ ...mark, tag: aliases[mark.tag] ?? mark.tag }))
+      .sort((a, b) => markRanks[a.tag] - markRanks[b.tag]);
+  const markKey = (marks: Array<{ tag: string; attrs: unknown[] }>) =>
+    JSON.stringify(marksFor(marks));
+  type InlineRun =
+    | {
+        kind: "text";
+        text: string;
+        marks: Array<{ tag: string; attrs: unknown[] }>;
+      }
+    | { kind: "break"; marks: Array<{ tag: string; attrs: unknown[] }> }
+    | {
+        kind: "node";
+        node: unknown;
+        marks: Array<{ tag: string; attrs: unknown[] }>;
+      };
+  const encodeInlineNodes = (
+    nodes: ChildNode[],
+    activeMarks: Array<{ tag: string; attrs: unknown[] }> = []
+  ): unknown[] => {
+    const output: InlineRun[] = [];
+    const canonicalMarks = marksFor(activeMarks);
+    const append = (run: InlineRun) => {
+      const previous = output[output.length - 1];
+      if (
+        run.kind === "text" &&
+        previous?.kind === "text" &&
+        markKey(previous.marks) === markKey(run.marks)
+      ) {
+        previous.text += run.text;
+      } else {
+        output.push(run);
+      }
+    };
+    for (const node of nodes) {
+      if (node.nodeType === 3) {
+        append({
+          kind: "text",
+          text: node.textContent ?? "",
+          marks: canonicalMarks,
+        });
+      } else if (
+        node instanceof Element &&
+        markNames.has(node.tagName.toLowerCase())
+      ) {
+        const tag = node.tagName.toLowerCase();
+        const attrs = Array.from(node.attributes)
+          .map(({ name, value }) => [name, value])
+          .sort(([a], [b]) => a.localeCompare(b));
+        encodeInlineNodes(Array.from(node.childNodes), [
+          ...activeMarks,
+          { tag, attrs },
+        ]).forEach((value) => append(value as InlineRun));
+      } else if (
+        node instanceof Element &&
+        node.tagName.toLowerCase() === "br"
+      ) {
+        append({ kind: "break", marks: canonicalMarks });
+      } else if (node instanceof Element) {
+        append({ kind: "node", node: encode(node), marks: canonicalMarks });
+      }
+    }
+    return output;
+  };
+  const encodeChildren = (parent: Element): unknown[] => {
+    const children = Array.from(parent.childNodes);
+    const parentTag = parent.tagName.toLowerCase();
+    if (parentTag === "pre" || parentTag === "code") {
+      return children.map(encode);
+    }
+    if (parentTag === "ul" || parentTag === "ol") {
+      return children
+        .filter((node) => !(node.nodeType === 3 && !node.textContent?.trim()))
+        .map(encode);
+    }
+    if (/^(p|h[1-6]|figcaption)$/.test(parentTag)) {
+      return encodeInlineNodes(children);
+    }
+    if (!inlineOnlyContainers.has(parentTag)) {
+      return children.map(encode);
+    }
+
+    const result: unknown[] = [];
+    let inline: ChildNode[] = [];
+    const flushInline = () => {
+      if (!inline.length) return;
+      const wrapper = document.createElement("p");
+      for (const node of inline) wrapper.append(node.cloneNode(true));
+      result.push(encode(wrapper));
+      inline = [];
+    };
+    children.forEach((node, index) => {
+      if (
+        node instanceof Element &&
+        blockTags.has(node.tagName.toLowerCase())
+      ) {
+        flushInline();
+        result.push(encode(node));
+      } else if (
+        node.nodeType === 3 &&
+        !node.textContent?.trim() &&
+        children
+          .slice(0, index)
+          .some(
+            (item) =>
+              item instanceof Element &&
+              blockTags.has(item.tagName.toLowerCase())
+          ) &&
+        children
+          .slice(index + 1)
+          .some(
+            (item) =>
+              item instanceof Element &&
+              blockTags.has(item.tagName.toLowerCase())
+          )
+      ) {
+        flushInline();
+      } else {
+        inline.push(node);
+      }
+    });
+    flushInline();
+    return result;
+  };
   const encode = (node: ChildNode): unknown => {
     if (!(node instanceof Element)) return [node.nodeType, node.textContent];
-    const aliases: Record<string, string> = { b: "strong", i: "em" };
     const tag = node.tagName.toLowerCase();
     const attributes = Array.from(node.attributes)
       .map(({ name, value }) => [name, value])
       .sort(([a], [b]) => a.localeCompare(b));
-    return [
-      aliases[tag] ?? tag,
-      attributes,
-      Array.from(node.childNodes, encode),
-    ];
+    return [aliases[tag] ?? tag, attributes, encodeChildren(node)];
   };
-  return JSON.stringify(
-    Array.from(template.content.childNodes)
-      .filter((node) => node.nodeType !== 3 || node.textContent?.trim())
-      .map(encode),
-  );
+  const encodeRoot = (): unknown[] => {
+    const children = Array.from(template.content.childNodes);
+    const result: unknown[] = [];
+    let inline: ChildNode[] = [];
+    const flushInline = () => {
+      if (!inline.length) return;
+      const paragraph = document.createElement("p");
+      inline.forEach((node) => paragraph.append(node.cloneNode(true)));
+      result.push(encode(paragraph));
+      inline = [];
+    };
+    const isBlock = (node: ChildNode) =>
+      node instanceof Element && blockTags.has(node.tagName.toLowerCase());
+    children.forEach((node, index) => {
+      if (isBlock(node)) {
+        flushInline();
+        result.push(encode(node));
+      } else if (
+        node.nodeType === 3 &&
+        !node.textContent?.trim() &&
+        children.slice(0, index).some(isBlock) &&
+        children.slice(index + 1).some(isBlock)
+      ) {
+        flushInline();
+      } else {
+        inline.push(node);
+      }
+    });
+    flushInline();
+    return result;
+  };
+  return JSON.stringify(encodeRoot());
 }

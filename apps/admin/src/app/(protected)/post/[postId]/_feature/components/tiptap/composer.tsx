@@ -7,6 +7,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { comparableHtml, extensions } from "./extensions";
+import { normalizeLegacyHtml } from "./legacy-html-compatibility.cjs";
 import "./composer.css";
 import "katex/dist/katex.min.css";
 
@@ -21,7 +22,7 @@ type Image = {
 export interface ComposerProps {
   text: string;
   onChange: (html: string) => void;
-  onUnsupported?: () => void;
+  onUnsupported?: (reasons: string[]) => void;
   strict?: boolean;
   onMediaBrowse?: () => void;
   selectedImages?: Image[] | null;
@@ -39,7 +40,7 @@ type Dialog =
 
 export default function Composer(props: ComposerProps) {
   const { onMediaBrowse, selectedImages, onImagesInserted, onGenerate } = props;
-  const initial = useRef(props.text);
+  const [initial] = useState(() => normalizeLegacyHtml(props.text));
   const callbacks = useRef(props);
   callbacks.current = props;
   const [wordCount, setWordCount] = useState(0);
@@ -58,17 +59,29 @@ export default function Composer(props: ComposerProps) {
   const editor = useEditor({
     extensions,
     immediatelyRender: false,
-    content: initial.current,
+    content: initial.html,
     editorProps: {
       attributes: { "aria-label": "Post body", spellcheck: "true" },
     },
     onCreate: ({ editor }) => {
       setWordCount(countWords(editor.getText()));
+      const roundTrip = normalizeLegacyHtml(editor.getHTML());
+      const reasons = [
+        ...initial.skipped.map(({ reason }) => reason),
+        ...roundTrip.skipped.map(({ reason }) => reason),
+      ];
       safe.current =
         !callbacks.current.strict ||
-        !initial.current.trim() ||
-        comparableHtml(initial.current) === comparableHtml(editor.getHTML());
-      if (!safe.current) callbacks.current.onUnsupported?.();
+        !initial.html.trim() ||
+        (!reasons.length &&
+          comparableHtml(initial.html) === comparableHtml(roundTrip.html));
+      if (!safe.current) {
+        callbacks.current.onUnsupported?.(
+          reasons.length
+            ? Array.from(new Set(reasons))
+            : ["Some formatting or attributes cannot be represented safely."]
+        );
+      }
     },
     onUpdate: ({ editor }) => {
       setWordCount(countWords(editor.getText()));
@@ -94,7 +107,7 @@ export default function Composer(props: ComposerProps) {
         element: menuElement,
         pluginKey,
         options: { strategy: "fixed", shift: { padding: 8 } },
-      }),
+      })
     );
     return () => {
       if (!editor.isDestroyed) editor.unregisterPlugin(pluginKey);
@@ -116,7 +129,7 @@ export default function Composer(props: ComposerProps) {
       if (anchor) {
         setInsertTop(
           anchor.getBoundingClientRect().top -
-            surface.getBoundingClientRect().top,
+            surface.getBoundingClientRect().top
         );
       }
     };
@@ -140,7 +153,7 @@ export default function Composer(props: ComposerProps) {
           type: "captionedImage",
           attrs: image,
           content: credit ? photoCredit(credit) : [],
-        })),
+        }))
       )
       .run();
     onImagesInserted?.();
@@ -296,7 +309,7 @@ export default function Composer(props: ComposerProps) {
       try {
         const response = await onGenerate(
           selection ? `${value}\n\n${selection}` : value,
-          controller.signal,
+          controller.signal
         );
         if (controller.signal.aborted || editor.isDestroyed) return;
         if (editor.state.doc !== snapshot)
@@ -320,7 +333,7 @@ export default function Composer(props: ComposerProps) {
           setError(
             reason instanceof Error
               ? reason.message
-              : "The writing action failed.",
+              : "The writing action failed."
           );
         return;
       } finally {
@@ -600,7 +613,7 @@ export default function Composer(props: ComposerProps) {
               event.preventDefault();
 
               const buttons = Array.from(
-                event.currentTarget.querySelectorAll("button"),
+                event.currentTarget.querySelectorAll("button")
               );
               const index = buttons.indexOf(event.target);
               buttons[index + step]?.focus();
