@@ -63,6 +63,19 @@ const Mutation: MutationResolvers<ResolverContext> = {
     if (!session?.user.id) {
       return false;
     }
+    const comment = await prisma.comment.findFirst({
+      where: {
+        id: comment_id,
+        OR: [
+          { author_id: session.user.id },
+          { post: { author_id: session.user.id } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!comment) {
+      return false;
+    }
 
     await prisma.comment.delete({
       where: {
@@ -179,6 +192,15 @@ const Mutation: MutationResolvers<ResolverContext> = {
     if (!session?.user.id) {
       return {
         message: "You must be logged in to comment",
+      };
+    }
+    const ownComment = await prisma.comment.findFirst({
+      where: { id: args.comment_id, author_id: session.user.id },
+      select: { id: true },
+    });
+    if (!ownComment) {
+      return {
+        message: "Comment not found",
       };
     }
     const updatedComment = await prisma.comment.update({
