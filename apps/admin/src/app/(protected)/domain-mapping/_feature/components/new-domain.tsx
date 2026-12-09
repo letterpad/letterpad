@@ -55,6 +55,7 @@ export const NewDomain = () => {
             disabled={!isPaidMember}
           />
           <Button
+            type="button"
             variant="primary"
             onClick={tryAddDomain}
             disabled={loading || !domain || !isPaidMember}
