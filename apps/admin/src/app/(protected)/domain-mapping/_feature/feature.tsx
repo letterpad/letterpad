@@ -32,6 +32,7 @@ export const Feature = () => {
 
   const validate = (
     <Button
+      type="button"
       className="mt-4"
       onClick={() =>
         refetch({
@@ -50,7 +51,12 @@ export const Feature = () => {
 
       {hasDomain(data) && (
         <div className="flex justify-end">
-          <Button variant="danger" size="small" onClick={removeMapping}>
+          <Button
+            type="button"
+            variant="danger"
+            size="small"
+            onClick={removeMapping}
+          >
             Remove
           </Button>
         </div>

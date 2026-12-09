@@ -14,6 +14,10 @@ import { getDirtyFields } from "@/lib/react-form";
 
 import { CopyToClipboard } from "@/components/clipboard";
 import { SaveButton } from "@/components/save-button";
+import { UpgradeBanner } from "@/components/upgrade-plan-banner/upgrade-banner";
+
+import { Feature as DomainMapping } from "@/app/(protected)/domain-mapping/_feature";
+import { ManagedDomain } from "@/app/(protected)/domain-mapping/_feature/components/managed-domain";
 
 import { useGetSettings, useUpdateSettings } from "./api.client";
 import Ai from "./components/ai";
@@ -28,6 +32,8 @@ import SeoSettings from "./components/seo";
 interface Props {
   cloudinaryEnabledByAdmin: boolean;
   mcpEnabled: boolean;
+  managedDomains: boolean;
+  managedDomainMessage: string;
 }
 
 const sectionGroups = [
@@ -56,6 +62,12 @@ const sectionGroups = [
         key: "pages",
         title: "Pages",
         description: "Choose which built-in pages appear on your site.",
+      },
+      {
+        key: "domain",
+        title: "Domain mapping",
+        description:
+          "Connect a custom domain instead of the default Letterpad subdomain.",
       },
     ],
   },
@@ -114,6 +126,8 @@ function SettingsForm({
   initialValues,
   cloudinaryEnabledByAdmin,
   mcpEnabled,
+  managedDomains,
+  managedDomainMessage,
 }: Props & { initialValues: SettingsFragmentFragment }) {
   const router = useRouter();
   const selected = useSearchParams().get("selected");
@@ -217,6 +231,15 @@ function SettingsForm({
               {section.key === "appearance" && <Appearance />}
               {section.key === "navigation" && <Navigation />}
               {section.key === "pages" && <Pages />}
+              {section.key === "domain" &&
+                (managedDomains ? (
+                  <ManagedDomain description={managedDomainMessage} />
+                ) : (
+                  <>
+                    <UpgradeBanner />
+                    <DomainMapping />
+                  </>
+                ))}
               {section.key === "integrations" && (
                 <Integrations
                   cloudinaryEnabledByAdmin={cloudinaryEnabledByAdmin}
@@ -254,7 +277,8 @@ function SettingsForm({
               )}
             </fieldset>
           </section>
-          {(section.key !== "delete" || isDirty) && (
+          {((section.key !== "delete" && section.key !== "domain") ||
+            isDirty) && (
             <div className="settings-save">
               <span role="status">
                 {isSubmitting
