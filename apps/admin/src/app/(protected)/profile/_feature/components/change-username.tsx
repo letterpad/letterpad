@@ -41,7 +41,7 @@ export const ChangeUsername: FC<Props> = ({ username, author_id }) => {
     setSaveButtonEnabled(true);
 
     if (e.target.value.length < 4) {
-      setError("Username should be atleast 4 characters long");
+      setError("Username should be at least 4 characters long");
       setSaveButtonEnabled(false);
     } else if (!allowed) {
       setError("Use letters or numbers, with single hyphens between words.");
