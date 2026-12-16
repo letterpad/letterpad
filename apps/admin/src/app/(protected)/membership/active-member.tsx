@@ -74,9 +74,9 @@ export const ActiveMember = ({ membership, onCancel }) => {
               dataIndex: "date",
             },
             {
-              key: "ammount",
-              title: "Ammount",
-              dataIndex: "ammount",
+              key: "amount",
+              title: "Amount",
+              dataIndex: "amount",
             },
             {
               key: "plan",
@@ -112,7 +112,7 @@ export const ActiveMember = ({ membership, onCancel }) => {
             date: getReadableDate(item.created * 1000),
             status: item.status === "succeeded" ? "Paid" : "Failed",
             receipt_url: item.receipt_url,
-            ammount: formatAmountForDisplay(item.amount, item.currency),
+            amount: formatAmountForDisplay(item.amount, item.currency),
           }))}
         />
       )}

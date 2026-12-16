@@ -91,7 +91,7 @@ export const TagNotLinkedWithNavigation: FC<{ tags: string[] }> = ({
 
   return (
     <div>
-      Atleast one tag of this post should be linked in Navigation. <br />
+      At least one tag of this post should be linked in Navigation. <br />
       <br />
       {hasTags && (
         <p>
