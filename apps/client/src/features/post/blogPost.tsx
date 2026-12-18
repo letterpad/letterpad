@@ -79,7 +79,12 @@ export async function BlogPost(props) {
         me={me}
         articleAd={
           showAd ? (
-            <ArticleAd key={post.id} clientId={clientId} slot={slot} />
+            <ArticleAd
+              key={post.id}
+              clientId={clientId}
+              slot={slot}
+              hostedPublisher={hostedArticleAdsEnabled}
+            />
           ) : null
         }
       />

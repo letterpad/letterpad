@@ -195,7 +195,7 @@ const Layout = async ({ children }) => {
         lang="en"
         style={{ colorScheme: theme }}
         className={classNames(
-          `scroll-smooth ${theme}`,
+          `scroll-smooth max-md:overflow-x-clip ${theme}`,
           fonts.heading.variable,
           fonts.code.variable,
           fonts.paragraph.variable
@@ -203,7 +203,7 @@ const Layout = async ({ children }) => {
       >
         <Css css={settings.css} />
         <HeadMeta settings={settings} />
-        <body className="max-w-screen flex h-full min-h-screen flex-col text-md antialiased dark:bg-opacity-20 w-[100vw]">
+        <body className="flex h-full min-h-screen w-full flex-col text-md antialiased dark:bg-opacity-20">
           <style
             dangerouslySetInnerHTML={{
               __html: `

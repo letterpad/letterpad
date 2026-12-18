@@ -6,9 +6,11 @@ import { useRef } from 'react';
 export function ArticleAd({
   clientId,
   slot,
+  hostedPublisher,
 }: {
   clientId: string;
   slot: string;
+  hostedPublisher: boolean;
 }) {
   const requested = useRef(false);
 
@@ -20,13 +22,14 @@ export function ArticleAd({
         data-ad-client={clientId}
         data-ad-slot={slot}
         data-ad-format="auto"
-        data-full-width-responsive="true"
+        data-full-width-responsive={hostedPublisher ? 'false' : 'true'}
       />
       <Script
         id="letterpad-article-ads"
         strategy="lazyOnload"
         src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`}
         crossOrigin="anonymous"
+        data-overlays={hostedPublisher ? 'bottom' : undefined}
         onReady={() => {
           if (requested.current) return;
           requested.current = true;
