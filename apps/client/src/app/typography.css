@@ -10,6 +10,22 @@
   --font-paragraph: var(--font-heading, Georgia, serif);
 }
 
+@media (max-width: 767px) {
+  #article-content {
+    overflow-wrap: anywhere;
+  }
+
+  #article-content :is(img, iframe, video) {
+    max-width: 100%;
+  }
+
+  #article-content :is(pre, table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
 .reader-post .article-title {
   font-size: clamp(1.75rem, 1.45rem + 1.35vw, 2.25rem);
   line-height: 1.2;

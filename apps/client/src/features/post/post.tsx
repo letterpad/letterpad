@@ -36,7 +36,7 @@ export const Post: FC<PostProps & { articleAd?: ReactNode }> = ({
   const isPage = type === 'page';
 
   return (
-    <SectionContainer>
+    <SectionContainer className="w-full min-w-0">
       <ScrollTop />
       <LikeProvider likes={post.likes} postId={post.id}>
         <div className="mx-auto flex w-full  max-w-3xl justify-between pt-10 flex-col">
