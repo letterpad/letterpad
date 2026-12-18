@@ -1,6 +1,9 @@
 // @ts-check
 
 // You might need to insert additional domains in script-src if you are using external services
+const embedFrameSources = 'youtube.com www.youtube.com';
+const adFrameSources =
+  'https://*.googlesyndication.com https://*.doubleclick.net https://fundingchoicesmessages.google.com https://www.google.com';
 const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline' *;
@@ -9,14 +12,14 @@ const ContentSecurityPolicy = `
   media-src 'none';
   connect-src *;
   font-src 'self' https://fonts.gstatic.com;
-  frame-src youtube.com www.youtube.com;
-`;
+  frame-src ${embedFrameSources};
+`.replace(/\n/g, '');
 
 const securityHeaders = [
   // https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
   {
     key: 'Content-Security-Policy',
-    value: ContentSecurityPolicy.replace(/\n/g, ''),
+    value: ContentSecurityPolicy,
   },
   // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy
   {
@@ -111,6 +114,24 @@ const nextConfig = {
       {
         source: '/(.*)',
         headers: securityHeaders,
+      },
+      {
+        source: '/post/:slug',
+        has: [
+          {
+            type: 'host',
+            value: '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.letterpad\\.app',
+          },
+        ],
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: ContentSecurityPolicy.replace(
+              `frame-src ${embedFrameSources};`,
+              `frame-src ${embedFrameSources} ${adFrameSources};`,
+            ),
+          },
+        ],
       },
       {
         source: '/(.*)',
