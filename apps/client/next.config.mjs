@@ -3,7 +3,7 @@
 // You might need to insert additional domains in script-src if you are using external services
 const embedFrameSources = 'youtube.com www.youtube.com';
 const adFrameSources =
-  'https://*.googlesyndication.com https://*.doubleclick.net https://fundingchoicesmessages.google.com https://www.google.com';
+  'https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://fundingchoicesmessages.google.com https://www.google.com';
 const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline' *;
