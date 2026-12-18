@@ -56,12 +56,15 @@ export async function BlogPost(props) {
   );
   const requestHost = headers().get('host');
   const articleUrl = `https://${requestHost}/post/${encodeURIComponent(props.params.slug)}`;
+  const hostedArticleAdsEnabled =
+    process.env.LETTERPAD_HOSTED_ARTICLE_ADS === 'true' &&
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.letterpad\.app$/i.test(requestHost ?? '');
   const showAd =
     post.type === 'post' &&
     Number.parseInt(post.reading_time ?? '', 10) >= 3 &&
     /^ca-pub-\d+$/.test(clientId) &&
     /^\d+$/.test(slot) &&
-    enabledArticles?.includes(articleUrl);
+    (hostedArticleAdsEnabled || enabledArticles?.includes(articleUrl));
 
   return (
     <>
