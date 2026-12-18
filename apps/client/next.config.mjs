@@ -116,7 +116,8 @@ const nextConfig = {
         headers: securityHeaders,
       },
       {
-        source: '/post/:slug',
+        // Client navigation keeps the policy of the original document.
+        source: '/(.*)',
         has: [
           {
             type: 'host',
