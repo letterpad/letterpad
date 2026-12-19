@@ -1,7 +1,6 @@
 import {
   FiBarChart2,
   FiEdit3,
-  FiGlobe,
   FiGrid,
   FiLayers,
   FiSettings,
@@ -24,7 +23,6 @@ export const menuGroups = [
     label: "Website",
     items: [
       { label: "Themes", href: "/themes", icon: FiLayers },
-      { label: "Domain Mapping", href: "/domain-mapping", icon: FiGlobe },
       { label: "Settings", href: "/settings", icon: FiSettings },
     ],
   },

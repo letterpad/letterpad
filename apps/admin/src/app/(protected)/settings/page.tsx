@@ -2,6 +2,11 @@ import React from "react";
 
 import { WorkspacePageHeader as PageHeader } from "@/components/layouts/workspace-header";
 
+import {
+  managedDomainMessage,
+  usesManagedDomains,
+} from "@/graphql/services/domain/provider";
+
 import { Settings } from "./_feature/feature";
 
 const Page = async () => {
@@ -19,6 +24,8 @@ const Page = async () => {
       <Settings
         cloudinaryEnabledByAdmin={cloudinaryEnabledByAdmin}
         mcpEnabled={process.env.LETTERPAD_MCP_ENABLED === "true"}
+        managedDomains={usesManagedDomains()}
+        managedDomainMessage={managedDomainMessage}
       />
     </>
   );
