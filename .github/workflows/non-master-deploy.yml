@@ -35,6 +35,8 @@ jobs:
         run: node --test apps/admin/test/normalize-legacy-image-html.test.cjs
       - name: Responsive image source regressions
         run: node --test apps/admin/test/responsive-images.test.cjs
+      - name: Image upload validation regressions
+        run: node --test apps/admin/test/image-upload-validation.test.cjs
       - name: Install Chromium for editor round-trip checks
         run: ./node_modules/.bin/playwright install --with-deps chromium
       - name: Tiptap schema and mounted Composer smoke

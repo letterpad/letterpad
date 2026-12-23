@@ -6,7 +6,7 @@ import { Label } from "ui/dist/index.mjs";
 import { FileExplorer } from "@/components/file-explorer";
 
 import { IMediaUploadResult } from "@/graphql/types";
-import { mapFileListToArray } from "@/shared/utils";
+import { isImageFile, mapFileListToArray } from "@/shared/utils";
 
 import { DropZone } from "./dragdrop";
 import { Preview } from "./preview";
@@ -51,6 +51,10 @@ export const Upload: FC<Props> = ({
 
   const uploadImage = (files: File[]) => {
     if (!files) return null;
+    if (files[0] && !isImageFile(files[0])) {
+      alert("Only images can be uploaded.");
+      return null;
+    }
     const config = {
       onUploadProgress: function (progressEvent) {
         const percentCompleted = Math.round(
@@ -65,7 +69,10 @@ export const Upload: FC<Props> = ({
     setUploading(true);
     axios
       .put(basePath + "/api/uploadApi", data, config)
-      .then((res) => handleSuccess(res.data))
+      .then(({ data }) => {
+        if (data[0]?.error) return alert(data[0].error);
+        handleSuccess(data);
+      })
       .catch((err) => onError(err))
       .finally(() => {
         setUploading(false);
