@@ -2,7 +2,11 @@ import multer from "multer";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { getServerSession } from "@/graphql/context";
-import { NextApiRequestWithFormData, SessionData } from "@/graphql/types";
+import {
+  IMediaUploadResult,
+  NextApiRequestWithFormData,
+  SessionData,
+} from "@/graphql/types";
 import { storeMediaUpload } from "@/lib/storeMediaUpload";
 import logger from "@/shared/logger";
 
@@ -13,6 +17,13 @@ const parseUploads = multer().any() as unknown as (
   response: NextApiResponse,
   next: (error?: unknown) => void
 ) => void;
+
+const failedUpload = (name: string, reason: string): IMediaUploadResult => ({
+  src: "",
+  error: `"${name}" ${reason}`,
+  name,
+  size: { width: 0, height: 0, type: "" },
+});
 
 export default async function uploadApi(
   req: NextApiRequestWithFormData,
@@ -27,13 +38,17 @@ export default async function uploadApi(
     parseUploads(req, res, (error) => (error ? reject(error) : resolve()));
   });
 
-  const output = [];
+  const output: IMediaUploadResult[] = [];
   for (const file of req.files ?? []) {
+    if (!file.mimetype.startsWith("image/")) {
+      output.push(failedUpload(file.originalname, "is not an image."));
+      continue;
+    }
     try {
       output.push(await storeMediaUpload(session.user.id, file));
     } catch (error) {
       logger.error(error);
-      output.push(error);
+      output.push(failedUpload(file.originalname, "could not be uploaded."));
     }
   }
   return res.json(output);

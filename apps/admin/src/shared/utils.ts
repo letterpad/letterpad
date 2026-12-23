@@ -106,6 +106,8 @@ export const sanitizeUsername = (username: string) => {
   );
 };
 
+export const isImageFile = (file: File) => file.type.startsWith("image/");
+
 export const mapFileListToArray = (files: FileList) => {
   const array: File[] = [];
 

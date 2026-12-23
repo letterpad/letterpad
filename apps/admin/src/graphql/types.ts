@@ -58,7 +58,7 @@ export type MediaUploadFile = {
   originalname: string;
 };
 
-export type BlobCorrected = Blob & MediaUploadFile;
+export type BlobCorrected = Blob & MediaUploadFile & { mimetype: string };
 
 interface IImageAttrs {
   src: string;

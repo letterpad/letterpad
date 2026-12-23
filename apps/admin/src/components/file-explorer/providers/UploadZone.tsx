@@ -6,7 +6,12 @@ import { type Crop } from "react-image-crop";
 
 import "react-image-crop/dist/ReactCrop.css";
 
-import { resizeImageClient, uploadFile } from "@/shared/utils";
+import {
+  isImageFile,
+  mapFileListToArray,
+  resizeImageClient,
+  uploadFile,
+} from "@/shared/utils";
 import { EventAction, EventCategory, EventLabel, track } from "@/track";
 
 import { CropModal } from "../cropModal";
@@ -67,8 +72,14 @@ export const UploadZone: FC<Props> = ({
       type: "cover_image",
     });
     setUploading(false);
+    const failed = result.filter((r) => r.error);
+    if (failed.length > 0) {
+      alert(failed.map((r) => r.error).join("\n"));
+      if (failed.length === result.length) return;
+    }
     const urls = { ...selectedUrls };
     result.forEach((r: any) => {
+      if (r.error) return;
       const {
         src,
         size: { width, height },
@@ -79,6 +90,10 @@ export const UploadZone: FC<Props> = ({
   };
 
   const handleFiles = (files: File[]) => {
+    if (!files.every(isImageFile)) {
+      alert("Only images can be uploaded.");
+      return;
+    }
     setTempFiles(files);
     setShowCropModal(true);
   };
@@ -140,10 +155,11 @@ export const UploadZone: FC<Props> = ({
                 <input
                   id="dropzone-file"
                   type="file"
+                  accept="image/*"
                   className="hidden"
                   onChange={async (e) => {
                     e.target.files &&
-                      handleFiles(e.target.files as unknown as File[]);
+                      handleFiles(mapFileListToArray(e.target.files));
                   }}
                 />
               </>
