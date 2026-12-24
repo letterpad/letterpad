@@ -1,4 +1,5 @@
 import { FC, ReactNode } from 'react';
+import { formatReadingTime } from '../../../../packages/sdk/reading-time.mjs';
 
 import formatDate from '@/lib/utils/formatDate';
 
@@ -25,7 +26,7 @@ export const PublishedAt: FC<Props> = ({
     {separator}
     <span className="flex items-center gap-1">
       <IconBook />
-      {reading_time.replace('read', '')} read
+      {formatReadingTime(reading_time)}
     </span>
   </dl>
 );

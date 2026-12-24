@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { readingStats } from "../../../../../../packages/sdk/reading-time.mjs";
 import {
   CreatePostResponse,
   MutationCreatePostArgs,
@@ -41,6 +42,11 @@ export const createPost = async (
     html_draft: draftHtml,
     page_data: JSON.stringify({ rows: [] }),
   };
+  if (draftHtml !== undefined || args.data.html !== undefined) {
+    const stats = readingStats(draftHtml ?? args.data.html ?? "");
+    dataToUpdate.stats = JSON.stringify(stats);
+    dataToUpdate.reading_time = stats.reading_time;
+  }
 
   if (args.data.title) {
     dataToUpdate.title = args.data.title.trim();
