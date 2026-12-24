@@ -67,6 +67,20 @@ async function fixture() {
   };
 }
 
+test("draft cover selection is author scoped and exposed by the bridge", async () => {
+  const f = await fixture();
+  try {
+    const response = await f.rpc("tools/list", {});
+    const tool = response.result.tools.find((t) => t.name === "set_draft_unsplash_cover");
+    assert.ok(tool);
+    const result = await f.rpc("tools/call", { name: "set_draft_unsplash_cover", arguments: { id: "fixture-draft", query: "railway" } });
+    assert.ok(!result.result?.isError);
+    assert.equal(f.writes[0].body.op, "set-draft-unsplash-cover");
+    assert.equal(f.writes[0].body.query, "railway");
+    assert.equal(f.writes[0].authorization, "Bearer fixture-author-token");
+  } finally { await f.close(); }
+});
+
 test("all three MCP writing tools advertise explicit Markdown format", async () => {
   const f = await fixture();
   try {

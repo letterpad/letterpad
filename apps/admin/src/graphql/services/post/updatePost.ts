@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { readingStats } from "../../../../../../packages/sdk/reading-time.mjs";
 import {
   MutationUpdatePostArgs,
   PostStatusOptions,
@@ -189,10 +190,13 @@ export const updatePost = async (
       newPostArgs.data.publishedAt = args.data.publishedAt;
     }
 
-    if (args.data.html_draft) {
+    if (args.data.html_draft !== undefined && args.data.html_draft !== null) {
       newPostArgs.data.html_draft = args.data.html_draft;
-      newPostArgs.data.reading_time =
-        Math.ceil((args.data.stats?.words ?? 200) / 200) + "" ?? "2";
+    }
+    if (args.data.html_draft != null || nowPublished) {
+      const stats = readingStats(args.data.html_draft ?? existingPost.html_draft ?? existingPost.html ?? "");
+      newPostArgs.data.stats = JSON.stringify(stats);
+      newPostArgs.data.reading_time = stats.reading_time;
     }
 
     if (
